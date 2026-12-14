@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
-  "name": "swibo-ssg-docs",
+  "name": "swibo-ssg",
   "compatibility_date": "2026-12-01",
   "main": "./worker/index.js",
   "rules": [
