@@ -60,7 +60,7 @@ export default {
 
     const url = new URL(request.url);
     const path = decodePath(url.pathname);
-    if (path === null) {
+    if (path === null || !couldBeOnDemandPage(path)) {
       return notFoundResponse(request, env);
     }
 
@@ -153,6 +153,18 @@ function failureResponse(message) {
 
 function isPageWithTrailingSlash(path, now) {
   return !path.endsWith("/") && render(path + "/", now).status === RenderStatus.rendered;
+}
+
+/**
+ * Tells, without starting a render, whether a path has the shape of an on-demand page.
+ * Pages are directory-style paths, so anything that names a file (`/.env`, `/favicon.ico`, `/wp-login.php`)
+ * or a hidden directory (`/.git/config`) is answered without calling the rendering module or the cache.
+ *
+ * @param {string} path
+ */
+function couldBeOnDemandPage(path) {
+  const segments = path.split("/");
+  return !segments.at(-1).includes(".") && !segments.some((segment) => segment.startsWith("."));
 }
 
 function decodePath(pathname) {
