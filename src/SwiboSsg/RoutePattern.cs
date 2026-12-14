@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Components;
+
 namespace SwiboSsg;
 
 /// <summary>
@@ -70,6 +72,42 @@ public sealed class RoutePattern
         // Checks the literal parts with the same rules as any other site path.
         SitePath.Parse("/" + string.Concat(literals.Select(literal => (literal ?? "parameter") + "/")));
         return new RoutePattern(template, literals, parameters);
+    }
+
+    /// <summary>The route templates that a component declares with <c>@page</c> directives, as they were written.</summary>
+    /// <exception cref="ArgumentException">The component has no <c>@page</c> directive.</exception>
+    internal static IReadOnlyList<string> DeclaredBy(Type component)
+    {
+        var templates = component
+            .GetCustomAttributes(typeof(RouteAttribute), inherit: false)
+            .Cast<RouteAttribute>()
+            .Select(route => route.Template)
+            .ToList();
+        return templates.Count > 0
+            ? templates
+            : throw new ArgumentException($"{component} has no @page directive.", nameof(component));
+    }
+
+    /// <summary>The directory form of a route template: the template itself, with a trailing slash added when it has none.</summary>
+    internal static string DirectoryForm(string template) => template.EndsWith('/') ? template : template + "/";
+
+    /// <summary>Builds the path that the pattern answers for the given parameter values. Names are compared without regard to case.</summary>
+    /// <exception cref="ArgumentException">
+    /// A parameter has no value, or its value is not a string that the pattern would match as one segment.
+    /// </exception>
+    public string Format(IReadOnlyDictionary<string, object?> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        var segments = _literals.Select((literal, index) => literal ?? ValueOf(_parameters[index]!));
+        var path = "/" + string.Concat(segments.Select(segment => segment + "/"));
+        return TryMatch(path, out _)
+            ? path
+            : throw new ArgumentException($"The values for the route '{Template}' do not make a path that it answers: '{path}'.", nameof(values));
+
+        string ValueOf(string parameter)
+            => values.FirstOrDefault(value => string.Equals(value.Key, parameter, StringComparison.OrdinalIgnoreCase)).Value is string { Length: > 0 } text
+                ? text
+                : throw new ArgumentException($"The route '{Template}' needs a non-empty string for '{parameter}'.", nameof(values));
     }
 
     /// <summary>

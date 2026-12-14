@@ -50,19 +50,9 @@ public sealed class OnDemandRouter : IOnDemandSite
         Func<OnDemandContext, IReadOnlyDictionary<string, object?>?>? parameters = null)
         where TComponent : IComponent
     {
-        var templates = typeof(TComponent)
-            .GetCustomAttributes(typeof(RouteAttribute), inherit: false)
-            .Cast<RouteAttribute>()
-            .Select(route => route.Template)
-            .ToList();
-        if (templates.Count == 0)
+        foreach (var template in RoutePattern.DeclaredBy(typeof(TComponent)))
         {
-            throw new ArgumentException($"{typeof(TComponent)} has no @page directive.", nameof(TComponent));
-        }
-
-        foreach (var template in templates)
-        {
-            Map(template.EndsWith('/') ? template : template + "/", context => PageFromRoute<TComponent>(context, parameters));
+            Map(RoutePattern.DirectoryForm(template), context => PageFromRoute<TComponent>(context, parameters));
         }
 
         return this;
