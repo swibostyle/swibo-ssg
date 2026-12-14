@@ -2,6 +2,7 @@
 // Checks that the routes declared by the site and the routes the platform sends to the Worker are the same list.
 // The platform reads its list from site/wrangler.jsonc, which is written by hand; this fails when it has drifted
 // from site/worker/routes.json, which the build program writes. Run scripts/build-site.sh first.
+// It also runs the route matching cases that the .NET tests run, so that the two matchers cannot disagree.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,21 +19,21 @@ if (JSON.stringify([...configured].sort()) !== JSON.stringify(expected)) {
   failures.push(`assets.run_worker_first in site/wrangler.jsonc must be ${JSON.stringify(expected)}, but is ${JSON.stringify(configured)}.`);
 }
 
-const matcherCases = [
-  [["/on-demand/"], "/on-demand/", true],
-  [["/on-demand/"], "/on-demand", false],
-  [["/on-demand/"], "/on-demand/extra/", false],
-  [["/news/*/"], "/news/hello/", true],
-  [["/news/*/"], "/news//", false],
-  [["/news/*/"], "/news/", false],
-  [["/news/*/"], "/news/a/b/", false],
-  [["/news/*/"], "/News/hello/", false],
-  [["/news/*/"], "/news/.env/", false],
-  [[], "/", false],
+const matcherCases = JSON.parse(readFileSync(join(root, "tests/SwiboSsg.Tests/RouteMatchingCases.json"), "utf8"));
+for (const { wildcard, path, matches } of matcherCases) {
+  if (createRouteMatcher([wildcard])(path) !== matches) {
+    failures.push(`Route ${wildcard} should ${matches ? "" : "not "}match ${path}.`);
+  }
+}
+
+const patternCases = [
+  [["/"], ["/"]],
+  [["/about/"], ["/about", "/about/"]],
+  [["/news/*/", "/news/"], ["/news", "/news/", "/news/*"]],
 ];
-for (const [patterns, path, matches] of matcherCases) {
-  if (createRouteMatcher(patterns)(path) !== matches) {
-    failures.push(`Routes ${JSON.stringify(patterns)} should ${matches ? "" : "not "}match ${path}.`);
+for (const [declared, patterns] of patternCases) {
+  if (JSON.stringify(workerFirstPatterns(declared)) !== JSON.stringify(patterns)) {
+    failures.push(`Routes ${JSON.stringify(declared)} should be sent to the Worker first as ${JSON.stringify(patterns)}.`);
   }
 }
 

@@ -12,6 +12,9 @@
     <ProjectReference Include="../../site/SwiboSsg.Docs/SwiboSsg.Docs.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <None Update="RouteMatchingCases.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

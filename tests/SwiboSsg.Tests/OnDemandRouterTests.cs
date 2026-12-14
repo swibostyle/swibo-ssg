@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 
 namespace SwiboSsg.Tests;
 
@@ -18,6 +19,22 @@ public class OnDemandRouterTests
 
         Assert.Equal(expected, matched);
         Assert.Equal(slug, values.GetValueOrDefault("slug"));
+    }
+
+    /// <summary>The same cases run against the Worker's matcher in scripts/check-worker-routes.mjs.</summary>
+    [Fact]
+    public void AgreesWithTheCasesSharedWithTheWorker()
+    {
+        using var cases = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "RouteMatchingCases.json")));
+
+        Assert.All(cases.RootElement.EnumerateArray(), matchingCase =>
+        {
+            var pattern = RoutePattern.Parse(matchingCase.GetProperty("template").GetString()!);
+            var path = matchingCase.GetProperty("path").GetString()!;
+
+            Assert.Equal(matchingCase.GetProperty("wildcard").GetString(), pattern.ToWildcard());
+            Assert.True(matchingCase.GetProperty("matches").GetBoolean() == pattern.TryMatch(path, out _), $"{pattern} and {path}");
+        });
     }
 
     [Theory]

@@ -5,7 +5,7 @@ namespace SwiboSsg;
 /// </summary>
 /// <remarks>
 /// A pattern is a directory-style path. Each segment is either literal text or a parameter in braces,
-/// and a parameter matches exactly one non-empty segment.
+/// and a parameter matches exactly one non-empty segment other than <c>.</c> and <c>..</c>.
 /// </remarks>
 public sealed class RoutePattern
 {
@@ -96,7 +96,7 @@ public sealed class RoutePattern
         {
             if (_parameters[i] is { } name)
             {
-                if (segments[i].Length == 0)
+                if (segments[i] is "" or "." or "..")
                 {
                     return false;
                 }

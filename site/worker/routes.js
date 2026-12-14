@@ -19,18 +19,27 @@ export function createRouteMatcher(routes) {
 }
 
 /**
- * A parameter stands for one non-empty segment. Hidden names are refused here as well, as a first line;
- * the rendering module applies the full list of names that are never served.
+ * A parameter stands for one non-empty segment that is not a name a site never serves.
+ * The rule is the one the rendering module applies; shared test cases keep the two from disagreeing.
  *
  * @param {string} segment
  */
 function isParameterValue(segment) {
-  return segment !== "" && !segment.startsWith(".");
+  const name = segment.toLowerCase();
+  if (name === "" || name === ".well-known") {
+    return name !== "";
+  }
+  return !name.startsWith(".") &&
+    !name.endsWith(".env") &&
+    name !== "agents.md" &&
+    name !== "claude.md" &&
+    !(name.startsWith("appsettings.") && name.endsWith(".json"));
 }
 
 /**
  * The patterns that tell the platform which requests must reach the Worker before static files are tried.
- * A route without parameters is listed with and without its trailing slash; a route with parameters becomes a prefix.
+ * A route without parameters is listed with and without its trailing slash, except the root, which has no other form;
+ * a route with parameters becomes a prefix.
  *
  * @param {string[]} routes
  * @returns {string[]}
@@ -38,7 +47,10 @@ function isParameterValue(segment) {
 export function workerFirstPatterns(routes) {
   const patterns = routes.flatMap((route) => {
     const wildcard = route.indexOf(WILDCARD_SEGMENT);
-    return wildcard < 0 ? [route.slice(0, -1), route] : [route.slice(0, wildcard + 1)];
+    if (wildcard >= 0) {
+      return [route.slice(0, wildcard + 1)];
+    }
+    return route === "/" ? [route] : [route.slice(0, -1), route];
   });
   return [...new Set(patterns)].sort();
 }
