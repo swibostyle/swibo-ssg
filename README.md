@@ -53,6 +53,8 @@ dotnet run --project site -c Release -- docs site/assets site/dist   # generate 
 npx wrangler deploy --config site/wrangler.jsonc                      # publish (maintainer only)
 ```
 
+`scripts/build-site.sh` does the generation step and installs the .NET SDK first when the machine has none. It is the build command for hosted builds, whose machines do not ship .NET.
+
 ## Contributing
 
 Issues are welcome, but a response is not guaranteed. Code pull requests are not accepted.

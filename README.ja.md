@@ -53,6 +53,8 @@ dotnet run --project site -c Release -- docs site/assets site/dist   # site/dist
 npx wrangler deploy --config site/wrangler.jsonc                      # 公開（メンテナのみ）
 ```
 
+`scripts/build-site.sh` は生成の手順を実行します。.NET SDK が無いマシンでは、先に SDK を入れます。.NET を持たないホスト側のビルド環境では、これをビルドコマンドにします。
+
 ## コントリビュート
 
 issue は歓迎しますが、対応はお約束しません。コードのプルリクエストは受け付けていません。
