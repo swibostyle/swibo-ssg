@@ -34,10 +34,13 @@
 dotnet build  SwiboSsg.slnx
 dotnet test   SwiboSsg.slnx
 dotnet format SwiboSsg.slnx --verify-no-changes
-dotnet run --project site -c Release -- docs site/assets site/dist   # 文書のサイトを生成
+bash scripts/build-site.sh          # 文書のサイトと、エッジ用のモジュールを生成
+node scripts/check-edge-output.mjs  # ビルド時とエッジで、同じ出力になることを検査
 ```
 
 - .NET 10 SDK を使う。パッケージの版は `Directory.Packages.props` に集める。
+- エッジ用のホスト（`site/SwiboSsg.Docs.Edge/`）だけは、ソリューションに含めず、そのディレクトリの `global.json` で固定したプレビュー版の SDK と WASI SDK でビルドする。
+  どちらも、無ければ `scripts/build-site.sh` が入れる。
 - `docs/` は、そのまま文書のサイトの内容になる。文書どうしのリンクは、ファイルへの相対パスで書く。
 - 文書のサイトの公開（`wrangler deploy`）は、メンテナが行う。エージェントは頼まれたときだけ行う。
 

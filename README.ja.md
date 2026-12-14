@@ -9,7 +9,7 @@ Razor コンポーネントでページを描画する、静的サイトジェ�
 - ビルド時に、通常の .NET の上で。すべてのページを静的なファイルとして生成します。
 - エッジで、WebAssembly として。求められた 1 ページだけを生成し直します。
 
-**状態：設計の初期段階です。ビルド時の生成は動いていますが、エッジでの描画はまだ実装していません。使えるリリースはなく、すべてが変わる可能性があります。**
+**状態：設計の初期段階です。ビルド時の生成は動いていて、エッジでの描画は 1 ページで試しています。使えるリリースはなく、すべてが変わる可能性があります。**
 
 ## 依存するより、再実装をお勧めします
 
@@ -37,23 +37,26 @@ dotnet test   SwiboSsg.slnx
 dotnet format SwiboSsg.slnx --verify-no-changes
 ```
 
+`site/SwiboSsg.Docs.Edge/` のエッジ用のホストは、ソリューションに含めていません。ここだけが、プレビュー版の .NET SDK（そのディレクトリの `global.json` で固定）と WASI SDK を必要とします。どちらも、無ければ `scripts/build-site.sh` が入れます。
+
 | ディレクトリ | 内容 |
 | --- | --- |
 | `src/SwiboSsg/` | 描画の中核 |
 | `tests/` | 中核のテスト |
 | `docs/` | 文書（Markdown） |
-| `site/` | 文書のサイト。レイアウトのコンポーネントと、`docs/` を静的なファイルにするプログラム |
+| `site/` | 文書のサイト。レイアウトのコンポーネント、`docs/` を静的なファイルにするプログラム、エッジ用のホスト（WebAssembly のモジュールと、それを呼ぶ Worker のスクリプト） |
 
 ## 文書のサイト
 
 <https://swibo-ssg.kyoki-railway.co.jp/> は、`docs/` をこのプロジェクト自身で生成したものです。
 
 ```sh
-dotnet run --project site -c Release -- docs site/assets site/dist   # site/dist へ生成
+bash scripts/build-site.sh                                            # site/dist とエッジ用のモジュールを生成
+node scripts/check-edge-output.mjs                                    # 二つのホストが同じバイト列を描画することを検査
 npx wrangler deploy --config site/wrangler.jsonc                      # 公開（メンテナのみ）
 ```
 
-`scripts/build-site.sh` は生成の手順を実行します。.NET SDK が無いマシンでは、先に SDK を入れます。.NET を持たないホスト側のビルド環境では、これをビルドコマンドにします。
+`scripts/build-site.sh` は生成の手順を実行します。マシンに無い .NET SDK と WASI SDK は、先に入れます。.NET を持たないホスト側のビルド環境では、これをビルドコマンドにします。
 
 ## コントリビュート
 

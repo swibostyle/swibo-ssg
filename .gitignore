@@ -17,3 +17,10 @@ dist/
 .idea/
 .DS_Store
 .dotnet/
+site/worker/site-data.json
+
+# Tools downloaded by scripts/build-site.sh
+.wasi-sdk/
+
+# Build output loaded by the edge host
+site/worker/*.wasm
