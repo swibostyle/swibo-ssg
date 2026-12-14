@@ -28,6 +28,19 @@
 
 設計判断を変えたら、同じ変更で `docs/design/` も直す。
 
+## ビルドとテスト
+
+```sh
+dotnet build  SwiboSsg.slnx
+dotnet test   SwiboSsg.slnx
+dotnet format SwiboSsg.slnx --verify-no-changes
+dotnet run --project site -c Release -- docs site/assets site/dist   # 文書のサイトを生成
+```
+
+- .NET 10 SDK を使う。パッケージの版は `Directory.Packages.props` に集める。
+- `docs/` は、そのまま文書のサイトの内容になる。文書どうしのリンクは、ファイルへの相対パスで書く。
+- 文書のサイトの公開（`wrangler deploy`）は、メンテナが行う。エージェントは頼まれたときだけ行う。
+
 ## 言語
 
 - 識別子、コードのコメント、`README.md` などの外向きの文書、コミットメッセージは英語。
