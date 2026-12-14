@@ -96,6 +96,8 @@ export default {
  * Replaces a stored page after the response has been sent. A failure leaves the stored page as it is.
  */
 async function regenerate(cache, cacheKey, path, now) {
+  // Rendering is synchronous. Yielding first lets the stored page be returned before the render starts.
+  await new Promise((resolve) => setTimeout(resolve, 0));
   const rendered = render(path, now);
   if (rendered.status === RenderStatus.rendered) {
     await store(cache, cacheKey, rendered.body, now);
