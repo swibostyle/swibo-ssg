@@ -27,6 +27,10 @@ public class DocsSiteTests
     }
 
     [Fact]
+    public void LinksToTheOnDemandPageAtItsDeclaredRoute()
+        => Assert.Equal([DocsSite.OnDemandDemoPath], new DocsSite(Data).Routes.Select(route => route.ToWildcard()));
+
+    [Fact]
     public void HasNoOnDemandPageAtOtherPaths()
         => Assert.Null(new DocsSite(Data).Resolve(new OnDemandRequest("/", DateTimeOffset.UnixEpoch)));
 }

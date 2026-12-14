@@ -86,5 +86,30 @@ public class OnDemandRouterTests
         Assert.Equal("""{"onDemand":["/about/","/news/*/"]}""", Encoding.UTF8.GetString(RouteManifest.ToJson(router.Routes)));
     }
 
+    [Fact]
+    public async Task MapsTheRoutesOfPageDirectivesAndPassesRouteValuesAsParameters()
+    {
+        var router = new OnDemandRouter().MapPage<RoutedArticle>(context => context.RouteValues["slug"] == "missing"
+            ? null
+            : new Dictionary<string, object?> { ["Note"] = "note" });
+        await using var renderer = new PageRenderer();
+
+        Assert.Equal(["/articles/*/", "/archive/*/*/"], router.Routes.Select(route => route.ToWildcard()));
+        Assert.EndsWith("|hello|note", await renderer.RenderAsync(router.Resolve(Request("/articles/hello/"))!));
+        Assert.EndsWith("2026|hello|note", await renderer.RenderAsync(router.Resolve(Request("/archive/2026/hello/"))!));
+        Assert.Null(router.Resolve(Request("/articles/missing/")));
+    }
+
+    [Fact]
+    public void MapsAPageDirectiveWithoutOtherParameters()
+        => Assert.Equal("hello", new OnDemandRouter().MapPage<RoutedArticle>().Resolve(Request("/articles/hello/"))?.Parameters["slug"]);
+
+    [Fact]
+    public void RejectsComponentsWithoutPageDirectivesAndUnsupportedRouteSyntax()
+    {
+        Assert.Throws<ArgumentException>(() => new OnDemandRouter().MapPage<Greeting>());
+        Assert.Throws<ArgumentException>(() => new OnDemandRouter().MapPage<ConstrainedRoute>());
+    }
+
     private static OnDemandRequest Request(string path) => new(path, DateTimeOffset.UnixEpoch);
 }

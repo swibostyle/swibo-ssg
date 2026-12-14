@@ -1,3 +1,6 @@
+using System.Diagnostics.CodeAnalysis;
+using Microsoft.AspNetCore.Components;
+
 namespace SwiboSsg;
 
 /// <summary>
@@ -31,6 +34,40 @@ public sealed class OnDemandRouter : IOnDemandSite
         return this;
     }
 
+    /// <summary>
+    /// Adds the routes that a component declares with <c>@page</c> directives.
+    /// The values of route parameters are passed to the component as strings, under the names used in the directive.
+    /// </summary>
+    /// <param name="parameters">
+    /// Supplies the component's other parameters, or returns <see langword="null"/> when the matched path has no page after all.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// The component has no <c>@page</c> directive, or one of its routes is invalid or already mapped.
+    /// Route constraints, optional parameters and catch-all parameters are not supported.
+    /// </exception>
+    /// <remarks>A route written without a trailing slash is served in its directory form, like every on-demand page.</remarks>
+    public OnDemandRouter MapPage<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TComponent>(
+        Func<OnDemandContext, IReadOnlyDictionary<string, object?>?>? parameters = null)
+        where TComponent : IComponent
+    {
+        var templates = typeof(TComponent)
+            .GetCustomAttributes(typeof(RouteAttribute), inherit: false)
+            .Cast<RouteAttribute>()
+            .Select(route => route.Template)
+            .ToList();
+        if (templates.Count == 0)
+        {
+            throw new ArgumentException($"{typeof(TComponent)} has no @page directive.", nameof(TComponent));
+        }
+
+        foreach (var template in templates)
+        {
+            Map(template.EndsWith('/') ? template : template + "/", context => PageFromRoute<TComponent>(context, parameters));
+        }
+
+        return this;
+    }
+
     /// <inheritdoc />
     public Page? Resolve(OnDemandRequest request)
     {
@@ -44,5 +81,27 @@ public sealed class OnDemandRouter : IOnDemandSite
         }
 
         return null;
+    }
+
+    private static Page? PageFromRoute<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TComponent>(
+        OnDemandContext context,
+        Func<OnDemandContext, IReadOnlyDictionary<string, object?>?>? parameters)
+        where TComponent : IComponent
+    {
+        var merged = context.RouteValues.ToDictionary(value => value.Key, value => (object?)value.Value);
+        if (parameters is not null)
+        {
+            if (parameters(context) is not { } supplied)
+            {
+                return null;
+            }
+
+            foreach (var (name, value) in supplied)
+            {
+                merged[name] = value;
+            }
+        }
+
+        return Page.Create<TComponent>(context.Request.Path, merged);
     }
 }
