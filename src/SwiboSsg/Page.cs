@@ -61,10 +61,13 @@ public sealed class Page
 
         parameters ??= new Dictionary<string, object?>();
         var template = templates[0];
-        var path = NamesFile(template) ? template : RoutePattern.Parse(RoutePattern.DirectoryForm(template)).Format(parameters);
+        var fileName = template[(template.LastIndexOf('/') + 1)..];
+        var path = NamesFile(fileName)
+            ? RoutePattern.Parse(template[..^fileName.Length]).Format(parameters) + fileName
+            : RoutePattern.Parse(RoutePattern.DirectoryForm(template)).Format(parameters);
         return new(SitePath.Parse(path), typeof(TComponent), parameters);
     }
 
-    private static bool NamesFile(string template)
-        => !template.EndsWith('/') && !template.Contains('{') && System.IO.Path.HasExtension(template);
+    private static bool NamesFile(string lastSegment)
+        => !lastSegment.Contains('{') && System.IO.Path.HasExtension(lastSegment);
 }

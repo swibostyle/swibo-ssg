@@ -11,6 +11,10 @@ public class PageFromRouteTests
         => Assert.Equal("/feed.xml", Page.FromRoute<RoutedFile>().Path.Value);
 
     [Fact]
+    public void KeepsAFileBelowRouteParametersAsAFile()
+        => Assert.Equal("/en/feed.xml", Page.FromRoute<RoutedLanguageFile>(new Dictionary<string, object?> { ["Language"] = "en" }).Path.Value);
+
+    [Fact]
     public async Task FillsRouteParametersFromTheComponentParameters()
     {
         var page = Page.FromRoute<RoutedNote>(new Dictionary<string, object?> { ["Slug"] = "hello" });
