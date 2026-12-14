@@ -49,7 +49,7 @@ dotnet format SwiboSsg.slnx --verify-no-changes
 <https://swibo-ssg.kyoki-railway.co.jp/> は、`docs/` をこのプロジェクト自身で生成したものです。
 
 ```sh
-dotnet run --project site -c Release -- docs site/assets site/dist   # site/dist へ生成
+bash scripts/build-site.sh   # site/dist へ生成
 npx wrangler deploy --config site/wrangler.jsonc                      # 公開（メンテナのみ）
 ```
 

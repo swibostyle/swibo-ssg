@@ -9,6 +9,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/SwiboSsg/SwiboSsg.csproj" />
+    <ProjectReference Include="../../site/SwiboSsg.Docs/SwiboSsg.Docs.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

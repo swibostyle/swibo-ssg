@@ -41,4 +41,4 @@ jobs:
       - name: Test
         run: dotnet test SwiboSsg.slnx -c Release --no-build
       - name: Generate site
-        run: dotnet run --project site -c Release --no-build -- docs site/assets site/dist
+        run: dotnet run --project site/SwiboSsg.Docs.Build -c Release --no-build -- build docs site/assets site/dist site/worker/site-data.json

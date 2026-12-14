@@ -18,4 +18,4 @@ if ! command -v dotnet >/dev/null 2>&1; then
   export PATH="$install_dir:$PATH"
 fi
 
-dotnet run --project site --configuration Release -- docs site/assets site/dist
+dotnet run --project site/SwiboSsg.Docs.Build --configuration Release -- build docs site/assets site/dist site/worker/site-data.json

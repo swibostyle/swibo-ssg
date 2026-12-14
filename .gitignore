@@ -17,3 +17,4 @@ dist/
 .idea/
 .DS_Store
 .dotnet/
+site/worker/site-data.json

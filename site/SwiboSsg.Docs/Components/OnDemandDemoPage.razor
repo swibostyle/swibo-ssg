@@ -1,0 +1,42 @@
+@using System.Globalization
+
+<DocsLayout Title="@Title" CurrentPath="@DocsSite.OnDemandDemoPath" Navigation="@Navigation">
+  <article>
+    <h1>@Title</h1>
+    <p>
+      このページには、静的なファイルがありません。
+      求められたときに、WebAssembly にした描画の中核が、配信の拠点でこの HTML を作っています。
+    </p>
+    <p class="rendered-at">
+      このページが描画された時刻：<time datetime="@RenderedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)">@FormatJapanTime(RenderedAt)</time>
+    </p>
+    <h2>確かめ方</h2>
+    <ul>
+      <li>すぐに読み込み直すと、時刻は変わりません。作った結果を、しばらく保管して配っているためです。</li>
+      <li>1 分ほど置いて読み込み直すと、保管していた古い結果がまず返り、その裏で作り直しが走ります。もう一度読み込み直すと、新しい時刻になります。</li>
+      <li>応答のヘッダー <code>x-swibo-ssg-cache</code> に、いま返したものが、作りたて（<code>render</code>）、保管していたもの（<code>hit</code>）、古いので作り直しを始めたもの（<code>stale</code>）のどれかが入ります。</li>
+    </ul>
+    <h2>他のページとの違い</h2>
+    <p>
+      このサイトの他のページは、ビルド時に作った静的なファイルです。
+      レイアウトと一覧は、同じコンポーネントと同じデータから描いているので、見た目は変わりません。
+      仕組みは<a href="/design/on-demand-rendering/">設計記録</a>にあります。
+    </p>
+  </article>
+</DocsLayout>
+
+@code {
+    private static readonly TimeSpan JapanOffset = TimeSpan.FromHours(9);
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public DateTimeOffset RenderedAt { get; set; }
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<NavigationEntry> Navigation { get; set; } = [];
+
+    private static string FormatJapanTime(DateTimeOffset time)
+        => time.ToOffset(JapanOffset).ToString("yyyy年M月d日 H時mm分ss秒", CultureInfo.InvariantCulture) + "（日本時間）";
+}

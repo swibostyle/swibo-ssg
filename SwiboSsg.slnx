@@ -6,6 +6,7 @@
     <Project Path="tests/SwiboSsg.Tests/SwiboSsg.Tests.csproj" />
   </Folder>
   <Folder Name="/site/">
-    <Project Path="site/SwiboSsg.Docs.csproj" />
+    <Project Path="site/SwiboSsg.Docs/SwiboSsg.Docs.csproj" />
+    <Project Path="site/SwiboSsg.Docs.Build/SwiboSsg.Docs.Build.csproj" />
   </Folder>
 </Solution>

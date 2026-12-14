@@ -171,3 +171,14 @@ article blockquote {
     border-bottom: 1px solid var(--border);
   }
 }
+
+.rendered-at {
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+
+.rendered-at time {
+  font-weight: 700;
+}

@@ -34,7 +34,7 @@
 dotnet build  SwiboSsg.slnx
 dotnet test   SwiboSsg.slnx
 dotnet format SwiboSsg.slnx --verify-no-changes
-dotnet run --project site -c Release -- docs site/assets site/dist   # 文書のサイトを生成
+bash scripts/build-site.sh   # 文書のサイトを生成
 ```
 
 - .NET 10 SDK を使う。パッケージの版は `Directory.Packages.props` に集める。

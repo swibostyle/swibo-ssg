@@ -7,6 +7,7 @@
 | [全体の構成](architecture.md) | 何をどこで動かすか、層をどう分けるか |
 | [ページとパス](pages-and-paths.md) | ページの表し方と、ファイルへの書き出し方 |
 | [Markdown のディレクトリ](markdown-tree.md) | Markdown のファイル群を、どうページにするか |
+| [求められたときの描画](on-demand-rendering.md) | 静的なファイルが無いページを、エッジでどう描くか |
 
 ## 書き方
 
