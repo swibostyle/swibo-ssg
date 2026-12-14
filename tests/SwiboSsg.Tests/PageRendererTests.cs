@@ -12,4 +12,15 @@ public class PageRendererTests
 
         Assert.Equal("<!DOCTYPE html>\n<p data-state=\"loaded\">こんにちは &lt;world&gt;</p>", html);
     }
+
+    [Fact]
+    public async Task DisposesComponentsOfAPageBeforeReturning()
+    {
+        await using var renderer = new PageRenderer();
+        var before = Greeting.DisposedCount;
+
+        await renderer.RenderAsync(Page.Create<Greeting>("/", new Dictionary<string, object?> { ["Name"] = "a" }));
+
+        Assert.True(Greeting.DisposedCount > before);
+    }
 }

@@ -3,8 +3,12 @@ using Microsoft.AspNetCore.Components.Rendering;
 
 namespace SwiboSsg.Tests;
 
-public sealed class Greeting : ComponentBase
+public sealed class Greeting : ComponentBase, IDisposable
 {
+    public static int DisposedCount;
+
+    public void Dispose() => Interlocked.Increment(ref DisposedCount);
+
     [Parameter]
     public string Name { get; set; } = "";
 

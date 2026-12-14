@@ -20,6 +20,8 @@ public class SitePathTests
     [InlineData("/a\\b")]
     [InlineData("/a?b")]
     [InlineData("/a#b")]
+    [InlineData("/C:/outside/page.html")]
+    [InlineData("/a\0b")]
     public void RejectsPathsThatCouldEscapeOrAreNotPaths(string path)
         => Assert.Throws<ArgumentException>(() => SitePath.Parse(path));
 }

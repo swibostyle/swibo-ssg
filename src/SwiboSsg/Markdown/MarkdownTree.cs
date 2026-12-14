@@ -25,7 +25,8 @@ public static class MarkdownTree
         ArgumentException.ThrowIfNullOrEmpty(contentDirectory);
 
         var sourceFiles = Directory
-            .EnumerateFiles(contentDirectory, "*" + MarkdownExtension, SearchOption.AllDirectories)
+            .EnumerateFiles(contentDirectory, "*", SearchOption.AllDirectories)
+            .Where(IsMarkdownFile)
             .Select(file => System.IO.Path.GetRelativePath(contentDirectory, file).Replace(System.IO.Path.DirectorySeparatorChar, '/'))
             .Order(StringComparer.Ordinal)
             .ToList();
@@ -33,6 +34,13 @@ public static class MarkdownTree
         return sourceFiles
             .Select(sourceFile => Convert(sourceFile, File.ReadAllText(System.IO.Path.Combine(contentDirectory, sourceFile))))
             .ToList();
+    }
+
+    /// <summary>Whether a file is treated as Markdown, judged by its extension without regard to case.</summary>
+    public static bool IsMarkdownFile(string file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        return file.EndsWith(MarkdownExtension, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Converts one Markdown file.</summary>
@@ -120,7 +128,7 @@ public static class MarkdownTree
         }
 
         var target = string.Join('/', segments);
-        if (target.EndsWith(MarkdownExtension, StringComparison.OrdinalIgnoreCase))
+        if (IsMarkdownFile(target))
         {
             return SitePathFor(target).Value + suffix;
         }

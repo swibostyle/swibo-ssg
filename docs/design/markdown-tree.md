@@ -14,6 +14,7 @@ Markdown のファイルを置いたディレクトリを、そのままペー�
 | `README.md` または `index.md` | そのディレクトリのパス（`design/README.md` は `/design/`） |
 | それ以外の `name.md` | `name/` を足したパス（`design/rendering.md` は `/design/rendering/`） |
 
+- Markdown かどうかは拡張子 `.md` で決め、大文字と小文字を区別しない。読み込み、リンクの書き換え、写す対象の判定で、同じ判定を使う。
 - 題名は、最初の第 1 レベルの見出し。無ければファイルの名前。
 - Markdown 以外のファイル（画像など）は、同じ相対パスのまま出力へ写す。
 

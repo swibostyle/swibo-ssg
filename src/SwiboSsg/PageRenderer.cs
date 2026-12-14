@@ -19,7 +19,6 @@ public sealed class PageRenderer : IAsyncDisposable
     private const string Doctype = "<!DOCTYPE html>\n";
 
     private readonly ServiceProvider _services;
-    private readonly HtmlRenderer _renderer;
 
     /// <summary>Creates a renderer.</summary>
     /// <param name="configureServices">Registers services that the components inject.</param>
@@ -30,25 +29,26 @@ public sealed class PageRenderer : IAsyncDisposable
         services.AddSingleton(HtmlEncoder.Create(UnicodeRanges.All));
         configureServices?.Invoke(services);
         _services = services.BuildServiceProvider();
-        _renderer = new HtmlRenderer(_services, _services.GetRequiredService<ILoggerFactory>());
     }
 
     /// <summary>Renders a page to an HTML document, after all asynchronous work in its components has finished.</summary>
-    public Task<string> RenderAsync(Page page)
+    /// <remarks>
+    /// Each page gets its own service scope and component tree. Both are disposed before this method returns,
+    /// so memory does not grow with the number of pages rendered.
+    /// </remarks>
+    public async Task<string> RenderAsync(Page page)
     {
         ArgumentNullException.ThrowIfNull(page);
-        return _renderer.Dispatcher.InvokeAsync(async () =>
+        await using var scope = _services.CreateAsyncScope();
+        await using var renderer = new HtmlRenderer(scope.ServiceProvider, _services.GetRequiredService<ILoggerFactory>());
+        return await renderer.Dispatcher.InvokeAsync(async () =>
         {
             var parameters = ParameterView.FromDictionary(new Dictionary<string, object?>(page.Parameters));
-            var root = await _renderer.RenderComponentAsync(page.Component, parameters);
+            var root = await renderer.RenderComponentAsync(page.Component, parameters);
             return Doctype + root.ToHtmlString();
         });
     }
 
     /// <inheritdoc />
-    public async ValueTask DisposeAsync()
-    {
-        await _renderer.DisposeAsync();
-        await _services.DisposeAsync();
-    }
+    public ValueTask DisposeAsync() => _services.DisposeAsync();
 }

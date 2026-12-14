@@ -30,7 +30,7 @@ if (Directory.Exists(outputDirectory))
 await using var renderer = new PageRenderer();
 var written = await StaticSiteGenerator.WritePagesAsync(pages, renderer, outputDirectory);
 var copied = StaticSiteGenerator
-    .CopyFiles(contentDirectory, outputDirectory, file => !file.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+    .CopyFiles(contentDirectory, outputDirectory, file => !MarkdownTree.IsMarkdownFile(file))
     .Concat(StaticSiteGenerator.CopyFiles(assetsDirectory, outputDirectory));
 
 foreach (var file in written.Concat(copied))

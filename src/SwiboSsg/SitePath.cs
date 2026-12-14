@@ -7,6 +7,11 @@ public readonly record struct SitePath
 {
     private const string DirectoryIndexFile = "index.html";
 
+    // ':' is excluded because a segment such as "C:" becomes a drive-qualified file path on Windows,
+    // which would replace the output directory instead of being placed under it.
+    private static readonly System.Buffers.SearchValues<char> ForbiddenCharacters = System.Buffers.SearchValues.Create(
+        "\\:?#" + string.Concat(Enumerable.Range(0, 32).Select(code => (char)code)));
+
     private SitePath(string value) => Value = value;
 
     /// <summary>The path, always starting with <c>/</c>.</summary>
@@ -16,7 +21,7 @@ public readonly record struct SitePath
     public bool IsDirectory => Value.EndsWith('/');
 
     /// <summary>Parses and validates a site path.</summary>
-    /// <exception cref="ArgumentException">The path is not absolute, or has an empty, <c>.</c> or <c>..</c> segment.</exception>
+    /// <exception cref="ArgumentException">The path is not absolute, has an empty, <c>.</c> or <c>..</c> segment, or contains a character that is unsafe in a file path.</exception>
     public static SitePath Parse(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -25,9 +30,9 @@ public readonly record struct SitePath
             throw new ArgumentException($"A site path must start with '/': '{value}'.", nameof(value));
         }
 
-        if (value.Contains('\\') || value.Contains('?') || value.Contains('#'))
+        if (value.AsSpan().IndexOfAny(ForbiddenCharacters) >= 0)
         {
-            throw new ArgumentException($"A site path must not contain '\\', '?' or '#': '{value}'.", nameof(value));
+            throw new ArgumentException($"A site path must not contain '\\', ':', '?', '#' or control characters: '{value}'.", nameof(value));
         }
 
         var segments = value.Split('/');

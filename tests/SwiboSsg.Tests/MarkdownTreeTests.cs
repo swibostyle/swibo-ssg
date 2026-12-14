@@ -10,6 +10,7 @@ public class MarkdownTreeTests
     [InlineData("guide.md", "/guide/")]
     [InlineData("design/README.md", "/design/")]
     [InlineData("design/rendering.md", "/design/rendering/")]
+    [InlineData("design/Guide.MD", "/design/Guide/")]
     public void MapsSourceFileToSitePath(string sourceFile, string expectedPath)
         => Assert.Equal(expectedPath, MarkdownTree.SitePathFor(sourceFile).Value);
 
@@ -51,4 +52,24 @@ public class MarkdownTreeTests
     [Fact]
     public void UsesFileNameAsTitleWhenThereIsNoHeading()
         => Assert.Equal("notes", MarkdownTree.Convert("notes.md", "text only").Title);
+
+    [Fact]
+    public void LoadsMarkdownFilesWhateverTheCaseOfTheExtension()
+    {
+        var directory = Directory.CreateTempSubdirectory("swibo-ssg-tests-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(directory, "README.md"), "# Home");
+            File.WriteAllText(Path.Combine(directory, "guide.MD"), "# Guide");
+            File.WriteAllText(Path.Combine(directory, "figure.svg"), "<svg/>");
+
+            var documents = MarkdownTree.Load(directory);
+
+            Assert.Equal(["README.md", "guide.MD"], documents.Select(document => document.SourceFile));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
 }
