@@ -78,8 +78,10 @@ if [ -z "${WASI_SDK_PATH:-}" ]; then
   fi
 fi
 
-run_dotnet "$solution_dotnet" run --project site/SwiboSsg.Docs.Build --configuration Release -- build docs site/assets site/dist site/worker/site-data.json
+run_dotnet "$solution_dotnet" run --project site/SwiboSsg.Docs.Build --configuration Release -- build docs site/assets site/dist site/worker/site-data.json site/worker/routes.json
 
 # Run from the project directory, so that its global.json selects the preview SDK.
 (cd "$edge_project" && run_dotnet "$edge_dotnet" publish --configuration Release --output bin/publish)
 cp "$edge_project/bin/publish/$edge_module" "site/worker/$edge_module"
+
+node scripts/check-worker-routes.mjs

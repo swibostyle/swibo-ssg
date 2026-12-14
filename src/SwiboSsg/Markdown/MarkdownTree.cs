@@ -19,7 +19,10 @@ public static class MarkdownTree
         .UseAutoIdentifiers(AutoIdentifierOptions.GitHub)
         .Build();
 
-    /// <summary>Loads every Markdown file under <paramref name="contentDirectory"/>, in ordinal order of source path.</summary>
+    /// <summary>
+    /// Loads every Markdown file under <paramref name="contentDirectory"/>, in ordinal order of source path.
+    /// Files with a name that is never served (see <see cref="RefusedPaths"/>) are left out.
+    /// </summary>
     public static IReadOnlyList<MarkdownDocument> Load(string contentDirectory)
     {
         ArgumentException.ThrowIfNullOrEmpty(contentDirectory);
@@ -28,6 +31,7 @@ public static class MarkdownTree
             .EnumerateFiles(contentDirectory, "*", SearchOption.AllDirectories)
             .Where(IsMarkdownFile)
             .Select(file => System.IO.Path.GetRelativePath(contentDirectory, file).Replace(System.IO.Path.DirectorySeparatorChar, '/'))
+            .Where(sourceFile => !RefusedPaths.IsRefused(sourceFile))
             .Order(StringComparer.Ordinal)
             .ToList();
 

@@ -24,3 +24,4 @@ site/worker/site-data.json
 
 # Build output loaded by the edge host
 site/worker/*.wasm
+site/worker/routes.json
