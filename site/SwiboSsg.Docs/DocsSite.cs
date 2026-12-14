@@ -45,9 +45,7 @@ public sealed class DocsSite : IOnDemandSite
             .Select(document => Page.Create<DocPage>(
                 document.Path.Value,
                 new Dictionary<string, object?> { ["Document"] = document, ["Navigation"] = _data.Navigation }))
-            .Append(Page.Create<NotFoundPage>(
-                "/404.html",
-                new Dictionary<string, object?> { ["Navigation"] = _data.Navigation }));
+            .Append(Page.FromRoute<NotFoundPage>(new Dictionary<string, object?> { ["Navigation"] = _data.Navigation }));
 
     /// <inheritdoc />
     public Page? Resolve(OnDemandRequest request) => _router.Resolve(request);

@@ -23,3 +23,18 @@ public sealed class RoutedArticle : ComponentBase
 
 [Route("/items/{id:int}")]
 public sealed class ConstrainedRoute : ComponentBase;
+
+[Route("/about")]
+public sealed class RoutedAbout : ComponentBase;
+
+[Route("/feed.xml")]
+public sealed class RoutedFile : ComponentBase;
+
+[Route("/notes/{slug}")]
+public sealed class RoutedNote : ComponentBase
+{
+    [Parameter]
+    public string Slug { get; set; } = "";
+
+    protected override void BuildRenderTree(RenderTreeBuilder builder) => builder.AddContent(0, Slug);
+}
