@@ -8,7 +8,7 @@ namespace SwiboSsg.Docs;
 /// </summary>
 public sealed class DocsSite : IOnDemandSite
 {
-    /// <summary>The path of the page that demonstrates rendering on request.</summary>
+    /// <summary>The path of the page that demonstrates rendering on request, as its <c>@page</c> directive declares it.</summary>
     public const string OnDemandDemoPath = "/on-demand/";
 
     private const string OnDemandDemoTitle = "求められたときに描画するページ";
@@ -22,14 +22,12 @@ public sealed class DocsSite : IOnDemandSite
         ArgumentNullException.ThrowIfNull(data);
         _data = data;
         _router = new OnDemandRouter()
-            .Map(OnDemandDemoPath, context => Page.Create<OnDemandDemoPage>(
-                OnDemandDemoPath,
-                new Dictionary<string, object?>
-                {
-                    ["Title"] = OnDemandDemoTitle,
-                    ["RenderedAt"] = context.Request.Now,
-                    ["Navigation"] = _data.Navigation,
-                }));
+            .MapPage<OnDemandDemoPage>(context => new Dictionary<string, object?>
+            {
+                ["Title"] = OnDemandDemoTitle,
+                ["RenderedAt"] = context.Request.Now,
+                ["Navigation"] = _data.Navigation,
+            });
     }
 
     /// <inheritdoc />
