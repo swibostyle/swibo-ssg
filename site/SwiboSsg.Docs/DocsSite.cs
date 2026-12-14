@@ -14,13 +14,26 @@ public sealed class DocsSite : IOnDemandSite
     private const string OnDemandDemoTitle = "求められたときに描画するページ";
 
     private readonly SiteData _data;
+    private readonly OnDemandRouter _router;
 
     /// <summary>Creates the site from data prepared at build time.</summary>
     public DocsSite(SiteData data)
     {
         ArgumentNullException.ThrowIfNull(data);
         _data = data;
+        _router = new OnDemandRouter()
+            .Map(OnDemandDemoPath, context => Page.Create<OnDemandDemoPage>(
+                OnDemandDemoPath,
+                new Dictionary<string, object?>
+                {
+                    ["Title"] = OnDemandDemoTitle,
+                    ["RenderedAt"] = context.Request.Now,
+                    ["Navigation"] = _data.Navigation,
+                }));
     }
+
+    /// <inheritdoc />
+    public IReadOnlyList<RoutePattern> Routes => _router.Routes;
 
     /// <summary>Builds the site data from the documents, adding the pages that have no document.</summary>
     public static SiteData CreateData(IEnumerable<MarkdownDocument> documents)
@@ -39,18 +52,5 @@ public sealed class DocsSite : IOnDemandSite
                 new Dictionary<string, object?> { ["Navigation"] = _data.Navigation }));
 
     /// <inheritdoc />
-    public Page? Resolve(OnDemandRequest request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        return request.Path == OnDemandDemoPath
-            ? Page.Create<OnDemandDemoPage>(
-                OnDemandDemoPath,
-                new Dictionary<string, object?>
-                {
-                    ["Title"] = OnDemandDemoTitle,
-                    ["RenderedAt"] = request.Now,
-                    ["Navigation"] = _data.Navigation,
-                })
-            : null;
-    }
+    public Page? Resolve(OnDemandRequest request) => _router.Resolve(request);
 }

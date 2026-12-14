@@ -21,7 +21,7 @@ public readonly record struct SitePath
     public bool IsDirectory => Value.EndsWith('/');
 
     /// <summary>Parses and validates a site path.</summary>
-    /// <exception cref="ArgumentException">The path is not absolute, has an empty, <c>.</c> or <c>..</c> segment, or contains a character that is unsafe in a file path.</exception>
+    /// <exception cref="ArgumentException">The path is not absolute, has an empty, <c>.</c> or <c>..</c> segment, contains a character that is unsafe in a file path, or contains a name that is never served (see <see cref="RefusedPaths"/>).</exception>
     public static SitePath Parse(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -43,6 +43,11 @@ public readonly record struct SitePath
             {
                 throw new ArgumentException($"A site path must not have an empty, '.' or '..' segment: '{value}'.", nameof(value));
             }
+        }
+
+        if (RefusedPaths.IsRefused(value))
+        {
+            throw new ArgumentException($"A site path must not contain a name that is never served: '{value}'.", nameof(value));
         }
 
         return new SitePath(value);

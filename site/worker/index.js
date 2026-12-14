@@ -1,6 +1,8 @@
 import renderingModule from "./swibo-ssg-docs-edge.wasm";
 import siteData from "./site-data.json";
+import routes from "./routes.json";
 import { createRenderer, formatTime, RenderStatus } from "./renderer.js";
+import { createRouteMatcher } from "./routes.js";
 
 const CACHE_STATE_HEADER = "x-swibo-ssg-cache";
 const RENDERED_AT_HEADER = "x-swibo-ssg-rendered-at";
@@ -8,6 +10,8 @@ const DEFAULT_FRESH_SECONDS = 60;
 const STORED_SECONDS = 30 * 24 * 60 * 60;
 const WARM_UP_PATH = "/on-demand/";
 const NOT_FOUND_PAGE_PATH = "/404";
+
+const isOnDemandRoute = createRouteMatcher(routes.onDemand);
 
 // Created while the Worker starts, so that no request pays for starting the .NET runtime.
 // The first render is several times slower than later ones, so one render is done here as well.
@@ -64,6 +68,13 @@ export default {
       return notFoundResponse(request, env);
     }
 
+    // Only declared routes reach the cache and the rendering module; everything else is answered from the path alone.
+    if (!isOnDemandRoute(path)) {
+      return !path.endsWith("/") && isOnDemandRoute(path + "/")
+        ? new Response(null, { status: 307, headers: { location: url.pathname + "/" + url.search } })
+        : notFoundResponse(request, env);
+    }
+
     const now = new Date();
     const cache = caches.default;
     const cacheKey = new Request(url.origin + url.pathname);
@@ -84,9 +95,7 @@ export default {
         ctx.waitUntil(store(cache, cacheKey, rendered.body, now));
         return pageResponse(request, rendered.body, formatTime(now), "render");
       case RenderStatus.noSuchPage:
-        return isPageWithTrailingSlash(path, now)
-          ? new Response(null, { status: 307, headers: { location: url.pathname + "/" + url.search } })
-          : notFoundResponse(request, env);
+        return notFoundResponse(request, env);
       default:
         return failureResponse(rendered.body);
     }
@@ -149,10 +158,6 @@ function failureResponse(message) {
     status: 500,
     headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
   });
-}
-
-function isPageWithTrailingSlash(path, now) {
-  return !path.endsWith("/") && render(path + "/", now).status === RenderStatus.rendered;
 }
 
 function decodePath(pathname) {

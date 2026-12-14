@@ -37,7 +37,8 @@ public static class StaticSiteGenerator
         return written;
     }
 
-    /// <summary>Copies every file under <paramref name="sourceDirectory"/> that <paramref name="include"/> accepts, keeping its relative path.</summary>
+    /// <summary>Copies every file under <paramref name="sourceDirectory"/> that <paramref name="include"/> accepts, keeping its relative path.
+    /// Files with a name that is never served (see <see cref="RefusedPaths"/>) are skipped.</summary>
     /// <param name="sourceDirectory">The directory to copy from.</param>
     /// <param name="outputDirectory">The directory to copy into.</param>
     /// <param name="include">Decides, from the relative path with <c>/</c> separators, whether a file is copied. Every file is copied when omitted.</param>
@@ -54,7 +55,7 @@ public static class StaticSiteGenerator
         foreach (var source in Directory.EnumerateFiles(sourceDirectory, "*", SearchOption.AllDirectories))
         {
             var relativeFile = Path.GetRelativePath(sourceDirectory, source).Replace(Path.DirectorySeparatorChar, '/');
-            if (include is not null && !include(relativeFile))
+            if (RefusedPaths.IsRefused(relativeFile) || (include is not null && !include(relativeFile)))
             {
                 continue;
             }
