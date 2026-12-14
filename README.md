@@ -1,5 +1,7 @@
 # swibo-ssg
 
+English | [日本語](README.ja.md)
+
 A static site generator that renders pages with Razor components.
 
 The same rendering core is meant to run in two places:
