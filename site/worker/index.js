@@ -7,6 +7,7 @@ const RENDERED_AT_HEADER = "x-swibo-ssg-rendered-at";
 const DEFAULT_FRESH_SECONDS = 60;
 const STORED_SECONDS = 30 * 24 * 60 * 60;
 const WARM_UP_PATH = "/on-demand/";
+const NOT_FOUND_PAGE_PATH = "/404";
 
 // Created while the Worker starts, so that no request pays for starting the .NET runtime.
 // The first render is several times slower than later ones, so one render is done here as well.
@@ -60,7 +61,7 @@ export default {
     const url = new URL(request.url);
     const path = decodePath(url.pathname);
     if (path === null) {
-      return env.ASSETS.fetch(request);
+      return notFoundResponse(request, env);
     }
 
     const now = new Date();
@@ -85,7 +86,7 @@ export default {
       case RenderStatus.noSuchPage:
         return isPageWithTrailingSlash(path, now)
           ? new Response(null, { status: 307, headers: { location: url.pathname + "/" + url.search } })
-          : env.ASSETS.fetch(request);
+          : notFoundResponse(request, env);
       default:
         return failureResponse(rendered.body);
     }
@@ -126,6 +127,19 @@ function pageResponse(request, body, renderedAt, cacheState) {
       [RENDERED_AT_HEADER]: renderedAt,
       [CACHE_STATE_HEADER]: cacheState,
     },
+  });
+}
+
+/**
+ * Serves the static "not found" page with status 404.
+ * The static assets could do this by themselves, but then browser navigations to a path without a file
+ * would get that page without this Worker ever being called, and on-demand pages could not be reached.
+ */
+async function notFoundResponse(request, env) {
+  const page = await env.ASSETS.fetch(new URL(NOT_FOUND_PAGE_PATH, request.url));
+  return new Response(request.method === "HEAD" ? null : page.body, {
+    status: 404,
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
   });
 }
 
