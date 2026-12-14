@@ -1,0 +1,162 @@
+using Markdig;
+using Markdig.Extensions.AutoIdentifiers;
+using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
+
+namespace SwiboSsg.Markdown;
+
+/// <summary>
+/// Turns a directory of Markdown files into documents, using the layout that code hosting sites already render:
+/// <c>README.md</c> is the page of its directory, and links between files are written as relative file paths.
+/// </summary>
+public static class MarkdownTree
+{
+    private const string MarkdownExtension = ".md";
+    private static readonly string[] DirectoryIndexNames = ["README", "index"];
+
+    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
+        .UsePipeTables()
+        .UseAutoIdentifiers(AutoIdentifierOptions.GitHub)
+        .Build();
+
+    /// <summary>Loads every Markdown file under <paramref name="contentDirectory"/>, in ordinal order of source path.</summary>
+    public static IReadOnlyList<MarkdownDocument> Load(string contentDirectory)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(contentDirectory);
+
+        var sourceFiles = Directory
+            .EnumerateFiles(contentDirectory, "*" + MarkdownExtension, SearchOption.AllDirectories)
+            .Select(file => System.IO.Path.GetRelativePath(contentDirectory, file).Replace(System.IO.Path.DirectorySeparatorChar, '/'))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        return sourceFiles
+            .Select(sourceFile => Convert(sourceFile, File.ReadAllText(System.IO.Path.Combine(contentDirectory, sourceFile))))
+            .ToList();
+    }
+
+    /// <summary>Converts one Markdown file.</summary>
+    /// <param name="sourceFile">The file's path relative to the content directory, using <c>/</c> separators.</param>
+    /// <param name="markdown">The file's text.</param>
+    public static MarkdownDocument Convert(string sourceFile, string markdown)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(sourceFile);
+        ArgumentNullException.ThrowIfNull(markdown);
+
+        var document = Markdig.Markdown.Parse(markdown, Pipeline);
+        foreach (var link in document.Descendants<LinkInline>())
+        {
+            if (link.Url is { } url)
+            {
+                link.Url = RewriteLink(sourceFile, url);
+            }
+        }
+
+        foreach (var lineBreak in document.Descendants<LineBreakInline>().Where(JoinsUnspacedText).ToList())
+        {
+            lineBreak.Remove();
+        }
+
+        var title = document.Descendants<HeadingBlock>().FirstOrDefault(heading => heading.Level == 1) is { Inline: { } inline }
+            ? PlainText(inline)
+            : System.IO.Path.GetFileNameWithoutExtension(sourceFile);
+
+        return new MarkdownDocument(sourceFile, SitePathFor(sourceFile), title, document.ToHtml(Pipeline));
+    }
+
+    /// <summary>The path a Markdown file is served at.</summary>
+    /// <param name="sourceFile">The file's path relative to the content directory, using <c>/</c> separators.</param>
+    public static SitePath SitePathFor(string sourceFile)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(sourceFile);
+
+        var withoutExtension = sourceFile[..^MarkdownExtension.Length];
+        var lastSlash = withoutExtension.LastIndexOf('/');
+        var directory = lastSlash < 0 ? "" : withoutExtension[..(lastSlash + 1)];
+        var name = withoutExtension[(lastSlash + 1)..];
+        return DirectoryIndexNames.Contains(name, StringComparer.OrdinalIgnoreCase)
+            ? SitePath.Parse("/" + directory)
+            : SitePath.Parse("/" + directory + name + "/");
+    }
+
+    /// <summary>
+    /// Rewrites a link found in <paramref name="sourceFile"/> so that it works from the page's site path.
+    /// Relative links become absolute site paths, and links to Markdown files point to their pages.
+    /// Links that leave the content directory, absolute links, and fragment-only links are returned unchanged.
+    /// </summary>
+    public static string RewriteLink(string sourceFile, string url)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(sourceFile);
+        ArgumentNullException.ThrowIfNull(url);
+
+        if (url.Length == 0 || url[0] is '/' or '#' or '?' || HasScheme(url))
+        {
+            return url;
+        }
+
+        var suffixStart = url.IndexOfAny(['?', '#']);
+        var relativeTarget = suffixStart < 0 ? url : url[..suffixStart];
+        var suffix = suffixStart < 0 ? "" : url[suffixStart..];
+
+        var segments = new List<string>(sourceFile.Split('/')[..^1]);
+        foreach (var segment in relativeTarget.Split('/'))
+        {
+            switch (segment)
+            {
+                case "" or ".":
+                    break;
+                case "..":
+                    if (segments.Count == 0)
+                    {
+                        return url;
+                    }
+
+                    segments.RemoveAt(segments.Count - 1);
+                    break;
+                default:
+                    segments.Add(segment);
+                    break;
+            }
+        }
+
+        var target = string.Join('/', segments);
+        if (target.EndsWith(MarkdownExtension, StringComparison.OrdinalIgnoreCase))
+        {
+            return SitePathFor(target).Value + suffix;
+        }
+
+        var isDirectory = relativeTarget.EndsWith('/') && target.Length > 0;
+        return "/" + target + (isDirectory ? "/" : "") + suffix;
+    }
+
+    /// <summary>
+    /// Whether a line break inside a paragraph sits between two characters of a script written without spaces
+    /// between words, such as Japanese. Rendering such a break as a space would put a gap in the middle of a sentence.
+    /// </summary>
+    private static bool JoinsUnspacedText(LineBreakInline lineBreak)
+        => !lineBreak.IsHard
+            && lineBreak.PreviousSibling is LiteralInline { Content: { Length: > 0 } before }
+            && lineBreak.NextSibling is LiteralInline { Content: { Length: > 0 } after }
+            && IsUnspacedScript(before.Text[before.End])
+            && IsUnspacedScript(after.Text[after.Start]);
+
+    private static bool IsUnspacedScript(char character)
+        => character is (>= '\u3000' and <= '\u30FF')
+            or (>= '\u3400' and <= '\u9FFF')
+            or (>= '\uF900' and <= '\uFAFF')
+            or (>= '\uFF00' and <= '\uFFEF');
+
+    private static bool HasScheme(string url)
+    {
+        var colon = url.IndexOf(':');
+        return colon > 0 && url.AsSpan(0, colon).IndexOfAny('/', '?', '#') < 0;
+    }
+
+    private static string PlainText(ContainerInline inline)
+        => string.Concat(inline.Descendants().Select(descendant => descendant switch
+        {
+            LiteralInline literal => literal.Content.ToString(),
+            CodeInline code => code.Content,
+            _ => "",
+        }));
+}

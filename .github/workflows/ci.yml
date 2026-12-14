@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - run: dotnet restore SwiboSsg.slnx
+      - name: Check for vulnerable packages
+        run: |
+          dotnet list SwiboSsg.slnx package --vulnerable --include-transitive | tee vulnerable.txt
+          ! grep -q "has the following vulnerable packages" vulnerable.txt
+      - run: dotnet format SwiboSsg.slnx --verify-no-changes --no-restore
+      - run: dotnet build SwiboSsg.slnx -c Release --no-restore
+      - run: dotnet test SwiboSsg.slnx -c Release --no-build
+      - name: Generate the documentation site
+        run: dotnet run --project site -c Release --no-build -- docs site/assets site/dist
