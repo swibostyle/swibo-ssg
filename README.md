@@ -93,7 +93,7 @@ The reasons are in [docs/design/hosting.md](docs/design/hosting.md) (in Japanese
 
 Two NuGet packages are published on GitHub Packages, at `https://nuget.pkg.github.com/swibostyle/index.json`: `SwiboStyle.Ssg`, the rendering core, and `SwiboStyle.Ssg.Cloudflare`. They share one version. GitHub Packages asks for a token even to read a public package.
 
-A version is published by pushing a tag named `v` followed by the `Version` in `src/Directory.Build.props`, such as `v0.5.0`. Versions below 1.0 may break compatibility at any time.
+A version is published by pushing a tag named `v` followed by the `Version` in `src/Directory.Build.props`, such as `v0.5.1`. Versions below 1.0 may break compatibility at any time.
 
 ## The documentation site
 
