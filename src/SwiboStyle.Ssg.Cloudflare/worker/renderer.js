@@ -19,8 +19,8 @@ const consoleLog = { out: (line) => console.log(line), error: (line) => console.
  * @param {Uint8Array} siteData The site data file written at build time.
  * @param {{ out: (line: string) => void, error: (line: string) => void }} [log]
  * @returns {{
- *   render: (path: string, now: Date) => { status: number, body: Uint8Array },
- *   submit: (submission: { id: number, path: string, now: string, fields: [string, string][] }) => { status: number, body: Uint8Array },
+ *   render: (path: string, now: Date, id?: number) => { status: number, body: Uint8Array },
+ *   submit: (submission: { id: number, path: string, now: string, fields?: [string, string][], json?: string, task?: boolean }) => { status: number, body: Uint8Array },
  *   resume: (id: number, result: object) => { status: number, body: Uint8Array },
  *   memoryBytes: () => number,
  * }}
@@ -49,7 +49,7 @@ export function createRenderer(module, siteData, log = consoleLog) {
   }
 
   return {
-    render: (path, now) => call(exports.swibo_ssg_render, encoder.encode(JSON.stringify({ path, now: formatTime(now) }))),
+    render: (path, now, id = 0) => call(exports.swibo_ssg_render, encoder.encode(JSON.stringify({ id, path, now: formatTime(now) }))),
     submit: (submission) => call(exports.swibo_ssg_submit, encoder.encode(JSON.stringify(submission))),
     resume: (id, result) => call(exports.swibo_ssg_resume, encoder.encode(JSON.stringify({ id, result }))),
     memoryBytes: () => exports.memory.buffer.byteLength,

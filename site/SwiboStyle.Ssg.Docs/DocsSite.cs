@@ -68,8 +68,8 @@ public sealed class DocsSite : IOnDemandSite, IFormSite
     public Page? Resolve(OnDemandRequest request) => _router.Resolve(request);
 
     /// <inheritdoc />
-    public ValueTask<IResult>? Submit(string path, DateTimeOffset now, FormFields form, HostCalls host)
-        => _router.Submit(path, now, form, host);
+    public ValueTask<IResult>? Submit(string path, DateTimeOffset now, RequestBody body, HostCalls host)
+        => _router.Submit(path, now, body, host);
 
     private async Task<IResult> AnswerFormDemoAsync(FormFields form, HostCalls host, EndpointContext context)
     {

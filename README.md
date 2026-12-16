@@ -84,6 +84,8 @@ site.MapCloudflareHeaders([new("/images/*", "Cache-Control", "public, max-age=86
 - Building a project that references the package copies the scripts of a Worker that renders pages on demand to `swibo-ssg-worker/` in the build output. The MSBuild property `SwiboSsgWorkerScriptsDirectory` chooses another directory. The Worker script of the site imports `on-demand.js` from there; `site/worker/index.js` is an example.
 - The WebAssembly module that such a Worker loads is built by each site, as `site/SwiboStyle.Ssg.Docs.Edge/` does.
 - The same Worker accepts the forms a site declares with `OnDemandRouter.MapPost`. The handler is C# in the module, written like a handler of ASP.NET Core's minimal APIs; it awaits requests that the Worker sends on its behalf and names secrets without reading them. The reasons are in [docs/design/forms.md](docs/design/forms.md) (in Japanese).
+- A page can wait for its host before it is rendered (`MapGet`): its handler awaits a query on a D1 database, a request, a Workers AI model or a write to an R2 bucket, all named by their bindings. `MapPost` handlers that take a `JsonBody` accept JSON, `HostCalls.MatchesAsync` lets the Worker compare the bearer token of a request with a secret, and `MapTask` declares work that a handler starts with `StartTaskAsync` and that runs after the response was sent.
+- `CloudflareWorkerRoutes.Write` writes the route manifest the Worker reads and stops the build when `assets.run_worker_first` of the Wrangler file lists other paths than the routes of the site.
 
 The reasons are in [docs/design/hosting.md](docs/design/hosting.md) (in Japanese).
 
@@ -91,7 +93,7 @@ The reasons are in [docs/design/hosting.md](docs/design/hosting.md) (in Japanese
 
 Two NuGet packages are published on GitHub Packages, at `https://nuget.pkg.github.com/swibostyle/index.json`: `SwiboStyle.Ssg`, the rendering core, and `SwiboStyle.Ssg.Cloudflare`. They share one version. GitHub Packages asks for a token even to read a public package.
 
-A version is published by pushing a tag named `v` followed by the `Version` in `src/Directory.Build.props`, such as `v0.4.0`. Versions below 1.0 may break compatibility at any time.
+A version is published by pushing a tag named `v` followed by the `Version` in `src/Directory.Build.props`, such as `v0.5.0`. Versions below 1.0 may break compatibility at any time.
 
 ## The documentation site
 

@@ -12,6 +12,9 @@ public sealed class FormFields
 {
     private readonly IReadOnlyList<KeyValuePair<string, string>> _fields;
 
+    /// <summary>A form without fields.</summary>
+    public static FormFields Empty { get; } = new([]);
+
     /// <summary>Wraps the fields of a form.</summary>
     public FormFields(IEnumerable<KeyValuePair<string, string>> fields)
     {

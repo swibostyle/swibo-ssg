@@ -30,7 +30,9 @@ for (const { wildcard, path, matches } of matcherCases) {
 const patternCases = [
   [["/"], ["/"]],
   [["/about/"], ["/about", "/about/"]],
-  [["/news/*/", "/news/"], ["/news", "/news/", "/news/*"]],
+  [["/news/*/", "/news/"], ["/news", "/news/*"]],
+  [["/news/*/", "/news/*/comments/", "/news/archive/"], ["/news/*"]],
+  [["/", "/books/*/", "/monthly/", "/monthly/*/*/"], ["/", "/books/*", "/monthly", "/monthly/*"]],
 ];
 for (const [declared, patterns] of patternCases) {
   if (JSON.stringify(workerFirstPatterns(declared)) !== JSON.stringify(patterns)) {
