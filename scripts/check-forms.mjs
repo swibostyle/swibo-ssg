@@ -67,6 +67,7 @@ check((await post("name=Aoi", { "content-type": "text/plain" })).status === 415,
 check((await post("name=" + "a".repeat(70_000))).status === 413, "A form that is too large is refused.");
 check((await worker.fetch(new Request(origin + "/on-demand/", { method: "POST", body: "" }), env, ctx)).status === 405, "A path without a form does not accept a submission.");
 check((await worker.fetch(new Request(formUrl), env, ctx)).status === 200, "The page of the form is rendered on request.");
+check((await (await worker.fetch(new Request(origin + "/on-demand/"), env, ctx)).text()).includes("に送信されました"), "A page whose component asks its host is rendered with what the host answered.");
 
 const formOnly = createOnDemandWorker({
   module: new WebAssembly.Module(readFileSync(join(root, "site/worker/swibo-ssg-docs-edge.wasm"))),
