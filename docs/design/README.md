@@ -8,6 +8,7 @@
 | [ページとパス](pages-and-paths.md) | ページの表し方と、ファイルへの書き出し方 |
 | [Markdown のディレクトリ](markdown-tree.md) | Markdown のファイル群を、どうページにするか |
 | [求められたときの描画](on-demand-rendering.md) | 静的なファイルが無いページを、エッジでどう描くか |
+| [パッケージの配布](packaging.md) | 中核をどう配るか、版をどう付けるか |
 
 ## 書き方
 

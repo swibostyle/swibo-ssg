@@ -9,11 +9,11 @@ The same rendering core is meant to run in two places:
 - on regular .NET at build time, to generate every page as a static file
 - as WebAssembly at the edge, to regenerate a single page on demand
 
-**Status: early design stage. Build-time generation works, and one page is rendered at the edge as a trial. There is no usable release, and everything may change.**
+**Status: early design stage. Build-time generation works, and one page is rendered at the edge as a trial. Everything may change, including between the versions of the package.**
 
 ## Please reimplement rather than depend on this
 
-This repository is an experimental implementation. It is not supported under any circumstances: there are no releases to rely on, no compatibility promises, and no commitment to fix anything.
+This repository is an experimental implementation. It is not supported under any circumstances: there are no compatibility promises and no commitment to fix anything. The [package](#package) exists for the maintainer's own sites, and comes with the same lack of promises.
 
 Instead of using it directly, you are encouraged to read it as a reference and write your own implementation.
 
@@ -45,6 +45,12 @@ The edge host in `site/SwiboSsg.Docs.Edge/` is not part of the solution. It alon
 | `tests/` | Tests for the core |
 | `docs/` | Documentation, written in Markdown (in Japanese) |
 | `site/` | The documentation site: layout components, a program that turns `docs/` into static files, and the edge host (a WebAssembly module and the Worker script that calls it) |
+
+## Package
+
+The rendering core is published as the NuGet package `SwiboSsg` on GitHub Packages, at `https://nuget.pkg.github.com/swibostyle/index.json`. GitHub Packages asks for a token even to read a public package.
+
+A version is published by pushing a tag named `v` followed by the `Version` in `src/SwiboSsg/SwiboSsg.csproj`, such as `v0.1.0`. Versions below 1.0 may break compatibility at any time.
 
 ## The documentation site
 

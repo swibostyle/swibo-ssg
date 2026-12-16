@@ -40,6 +40,8 @@ jobs:
         run: dotnet build SwiboSsg.slnx -c Release --no-restore
       - name: Test
         run: dotnet test SwiboSsg.slnx -c Release --no-build
+      - name: Pack
+        run: dotnet pack src/SwiboSsg/SwiboSsg.csproj -c Release --no-build --output packages
       - name: Generate site
         run: dotnet run --project site/SwiboSsg.Docs.Build -c Release --no-build -- build docs site/assets site/dist site/worker/site-data.json site/worker/routes.json
 
