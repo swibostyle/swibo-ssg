@@ -1,4 +1,4 @@
-# swibo-ssg
+# swibostyle-ssg
 
 English | [日本語](README.ja.md)
 

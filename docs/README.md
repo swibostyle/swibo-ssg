@@ -28,4 +28,4 @@ Razor コンポーネントでページを描画する、静的サイトジェ�
 ## 文書
 
 - [設計記録](design/README.md)：設計判断と、その理由
-- [ソースコード](https://github.com/swibostyle/swibo-ssg)：ライセンス、作法、参考文献はリポジトリにあります
+- [ソースコード](https://github.com/swibostyle/swibostyle-ssg)：ライセンス、作法、参考文献はリポジトリにあります
