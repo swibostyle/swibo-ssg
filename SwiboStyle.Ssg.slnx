@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/SwiboStyle.Ssg/SwiboStyle.Ssg.csproj" />
+    <Project Path="src/SwiboStyle.Ssg.Cloudflare/SwiboStyle.Ssg.Cloudflare.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SwiboStyle.Ssg.Tests/SwiboStyle.Ssg.Tests.csproj" />

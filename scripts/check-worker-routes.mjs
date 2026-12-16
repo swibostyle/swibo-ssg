@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createRouteMatcher, workerFirstPatterns } from "../site/worker/routes.js";
+import { createRouteMatcher, workerFirstPatterns } from "../site/worker/lib/routes.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const routes = JSON.parse(readFileSync(join(root, "site/worker/routes.json"), "utf8")).onDemand;

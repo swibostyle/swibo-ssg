@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createRenderer, formatTime, RenderStatus } from "../site/worker/renderer.js";
+import { createRenderer, formatTime, RenderStatus } from "../site/worker/lib/renderer.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const siteDataFile = join(root, "site/worker/site-data.json");

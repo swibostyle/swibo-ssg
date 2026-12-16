@@ -1,0 +1,19 @@
+<Project>
+  <!--
+    Copies the Worker scripts next to the build output, so that the Worker script of a site can import them.
+    SwiboSsgWorkerScriptsDirectory chooses another directory; SwiboSsgCopyWorkerScripts=false turns the copy off.
+  -->
+  <PropertyGroup>
+    <SwiboSsgWorkerScriptsDirectory Condition="'$(SwiboSsgWorkerScriptsDirectory)' == ''">$(OutDir)swibo-ssg-worker/</SwiboSsgWorkerScriptsDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <SwiboSsgWorkerScript Include="$(MSBuildThisFileDirectory)../worker/*.js" />
+  </ItemGroup>
+  <Target Name="CopySwiboSsgWorkerScripts"
+          AfterTargets="Build"
+          Condition="'$(SwiboSsgCopyWorkerScripts)' != 'false'"
+          Inputs="@(SwiboSsgWorkerScript)"
+          Outputs="@(SwiboSsgWorkerScript->'$(SwiboSsgWorkerScriptsDirectory)%(Filename)%(Extension)')">
+    <Copy SourceFiles="@(SwiboSsgWorkerScript)" DestinationFolder="$(SwiboSsgWorkerScriptsDirectory)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

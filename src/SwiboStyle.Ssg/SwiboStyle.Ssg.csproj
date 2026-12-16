@@ -1,25 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>SwiboStyle.Ssg</RootNamespace>
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <IsAotCompatible>true</IsAotCompatible>
-  </PropertyGroup>
-  <PropertyGroup>
     <PackageId>SwiboStyle.Ssg</PackageId>
-    <Version>0.2.0</Version>
-    <Authors>swibostyle contributors</Authors>
     <Description>A static site generator that renders pages with Razor components. Experimental and unsupported.</Description>
     <PackageTags>static-site-generator;razor;blazor;markdown</PackageTags>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageProjectUrl>https://github.com/swibostyle/swibo-ssg</PackageProjectUrl>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PublishRepositoryUrl>true</PublishRepositoryUrl>
-    <DebugType>embedded</DebugType>
-    <EmbedUntrackedSources>true</EmbedUntrackedSources>
   </PropertyGroup>
-  <ItemGroup>
-    <None Include="../../README.md" Pack="true" PackagePath="/" Visible="false" />
-  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Markdig" />
     <PackageReference Include="Microsoft.AspNetCore.Components.Web" />

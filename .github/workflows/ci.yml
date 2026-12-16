@@ -41,7 +41,7 @@ jobs:
       - name: Test
         run: dotnet test SwiboStyle.Ssg.slnx -c Release --no-build
       - name: Pack
-        run: dotnet pack src/SwiboStyle.Ssg/SwiboStyle.Ssg.csproj -c Release --no-build --output packages
+        run: dotnet pack SwiboStyle.Ssg.slnx -c Release --no-build --output packages
       - name: Generate site
         run: dotnet run --project site/SwiboStyle.Ssg.Docs.Build -c Release --no-build -- build docs site/assets site/dist site/worker/site-data.json site/worker/routes.json
 

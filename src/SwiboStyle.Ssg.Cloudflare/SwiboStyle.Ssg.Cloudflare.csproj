@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>SwiboStyle.Ssg.Cloudflare</RootNamespace>
+    <PackageId>SwiboStyle.Ssg.Cloudflare</PackageId>
+    <Description>What a site made with SwiboStyle.Ssg needs to be served by Cloudflare Workers: the redirect and header files, and the scripts of a Worker that renders pages on demand. Experimental and unsupported.</Description>
+    <PackageTags>static-site-generator;cloudflare-workers</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SwiboStyle.Ssg/SwiboStyle.Ssg.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="worker/*.js" Pack="true" PackagePath="worker/" />
+    <None Include="build/SwiboStyle.Ssg.Cloudflare.targets" Pack="true" PackagePath="build/;buildTransitive/" />
+  </ItemGroup>
+</Project>

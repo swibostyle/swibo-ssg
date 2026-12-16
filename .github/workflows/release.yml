@@ -44,7 +44,7 @@ jobs:
       - name: Test
         run: dotnet test SwiboStyle.Ssg.slnx -c Release --no-build
       - name: Pack
-        run: dotnet pack src/SwiboStyle.Ssg/SwiboStyle.Ssg.csproj -c Release --no-build -p:ContinuousIntegrationBuild=true --output packages
+        run: dotnet pack SwiboStyle.Ssg.slnx -c Release --no-build -p:ContinuousIntegrationBuild=true --output packages
       - name: Publish to GitHub Packages
         env:
           NUGET_API_KEY: ${{ secrets.GITHUB_TOKEN }}
