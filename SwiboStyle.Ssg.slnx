@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SwiboStyle.Ssg/SwiboStyle.Ssg.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SwiboStyle.Ssg.Tests/SwiboStyle.Ssg.Tests.csproj" />
+  </Folder>
+  <Folder Name="/site/">
+    <Project Path="site/SwiboStyle.Ssg.Docs/SwiboStyle.Ssg.Docs.csproj" />
+    <Project Path="site/SwiboStyle.Ssg.Docs.Build/SwiboStyle.Ssg.Docs.Build.csproj" />
+  </Folder>
+</Solution>

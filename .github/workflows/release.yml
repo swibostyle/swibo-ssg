@@ -1,0 +1,51 @@
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Check that the tag matches the package version
+        run: |
+          version="$(dotnet msbuild src/SwiboStyle.Ssg/SwiboStyle.Ssg.csproj -getProperty:Version)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "The tag $GITHUB_REF_NAME does not match the package version $version." >&2
+            exit 1
+          fi
+      - name: Restore
+        run: dotnet restore SwiboStyle.Ssg.slnx
+      - name: Build
+        run: dotnet build SwiboStyle.Ssg.slnx -c Release --no-restore -p:ContinuousIntegrationBuild=true
+      - name: Test
+        run: dotnet test SwiboStyle.Ssg.slnx -c Release --no-build
+      - name: Pack
+        run: dotnet pack src/SwiboStyle.Ssg/SwiboStyle.Ssg.csproj -c Release --no-build -p:ContinuousIntegrationBuild=true --output packages
+      - name: Publish to GitHub Packages
+        env:
+          NUGET_API_KEY: ${{ secrets.GITHUB_TOKEN }}
+        run: dotnet nuget push "packages/*.nupkg" --source "https://nuget.pkg.github.com/${GITHUB_REPOSITORY_OWNER}/index.json" --api-key "$NUGET_API_KEY"

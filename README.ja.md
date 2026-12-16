@@ -9,11 +9,11 @@ Razor コンポーネントでページを描画する、静的サイトジェ�
 - ビルド時に、通常の .NET の上で。すべてのページを静的なファイルとして生成します。
 - エッジで、WebAssembly として。求められた 1 ページだけを生成し直します。
 
-**状態：設計の初期段階です。ビルド時の生成は動いていて、エッジでの描画は 1 ページで試しています。使えるリリースはなく、すべてが変わる可能性があります。**
+**状態：設計の初期段階です。ビルド時の生成は動いていて、エッジでの描画は 1 ページで試しています。パッケージの版の間も含めて、すべてが変わる可能性があります。**
 
 ## 依存するより、再実装をお勧めします
 
-このリポジトリは実験的な実装です。いかなる場合もサポートの対象外です。頼れるリリースも、互換性の約束も、修正の約束もありません。
+このリポジトリは実験的な実装です。いかなる場合もサポートの対象外です。互換性の約束も、修正の約束もありません。[パッケージ](#パッケージ)はメンテナ自身のサイトのためのもので、同じく何も約束しません。
 
 直接使うのではなく、参考として読み、ご自身で新たに実装することをお勧めします。
 
@@ -32,19 +32,25 @@ Razor コンポーネントでページを描画する、静的サイトジェ�
 .NET 10 SDK が必要です。
 
 ```sh
-dotnet build  SwiboSsg.slnx
-dotnet test   SwiboSsg.slnx
-dotnet format SwiboSsg.slnx --verify-no-changes
+dotnet build  SwiboStyle.Ssg.slnx
+dotnet test   SwiboStyle.Ssg.slnx
+dotnet format SwiboStyle.Ssg.slnx --verify-no-changes
 ```
 
-`site/SwiboSsg.Docs.Edge/` のエッジ用のホストは、ソリューションに含めていません。ここだけが、プレビュー版の .NET SDK（そのディレクトリの `global.json` で固定）と WASI SDK を必要とします。どちらも、無ければ `scripts/build-site.sh` が入れます。
+`site/SwiboStyle.Ssg.Docs.Edge/` のエッジ用のホストは、ソリューションに含めていません。ここだけが、プレビュー版の .NET SDK（そのディレクトリの `global.json` で固定）と WASI SDK を必要とします。どちらも、無ければ `scripts/build-site.sh` が入れます。
 
 | ディレクトリ | 内容 |
 | --- | --- |
-| `src/SwiboSsg/` | 描画の中核 |
+| `src/SwiboStyle.Ssg/` | 描画の中核 |
 | `tests/` | 中核のテスト |
 | `docs/` | 文書（Markdown） |
 | `site/` | 文書のサイト。レイアウトのコンポーネント、`docs/` を静的なファイルにするプログラム、エッジ用のホスト（WebAssembly のモジュールと、それを呼ぶ Worker のスクリプト） |
+
+## パッケージ
+
+描画の中核は、NuGet パッケージ `SwiboStyle.Ssg` として GitHub Packages（`https://nuget.pkg.github.com/swibostyle/index.json`）で配っています。GitHub Packages は、公開のパッケージを読むときにもトークンを求めます。
+
+`v` に `src/SwiboStyle.Ssg/SwiboStyle.Ssg.csproj` の `Version` を続けた名前のタグ（例：`v0.1.0`）を push すると、その版が公開されます。1.0 より前の版は、いつでも互換性を壊すことがあります。
 
 ## 文書のサイト
 
