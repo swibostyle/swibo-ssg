@@ -48,7 +48,7 @@ The edge host in `site/SwiboSsg.Docs.Edge/` is not part of the solution. It alon
 
 ## Package
 
-The rendering core is published as the NuGet package `SwiboSsg` on GitHub Packages, at `https://nuget.pkg.github.com/swibostyle/index.json`. GitHub Packages asks for a token even to read a public package.
+The rendering core is published as the NuGet package `SwiboStyle.SwiboSsg` on GitHub Packages, at `https://nuget.pkg.github.com/swibostyle/index.json`. GitHub Packages asks for a token even to read a public package.
 
 A version is published by pushing a tag named `v` followed by the `Version` in `src/SwiboSsg/SwiboSsg.csproj`, such as `v0.1.0`. Versions below 1.0 may break compatibility at any time.
 

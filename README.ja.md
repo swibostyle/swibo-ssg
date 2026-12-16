@@ -48,7 +48,7 @@ dotnet format SwiboSsg.slnx --verify-no-changes
 
 ## パッケージ
 
-描画の中核は、NuGet パッケージ `SwiboSsg` として GitHub Packages（`https://nuget.pkg.github.com/swibostyle/index.json`）で配っています。GitHub Packages は、公開のパッケージを読むときにもトークンを求めます。
+描画の中核は、NuGet パッケージ `SwiboStyle.SwiboSsg` として GitHub Packages（`https://nuget.pkg.github.com/swibostyle/index.json`）で配っています。GitHub Packages は、公開のパッケージを読むときにもトークンを求めます。
 
 `v` に `src/SwiboSsg/SwiboSsg.csproj` の `Version` を続けた名前のタグ（例：`v0.1.0`）を push すると、その版が公開されます。1.0 より前の版は、いつでも互換性を壊すことがあります。
 
