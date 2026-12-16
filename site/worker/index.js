@@ -7,5 +7,6 @@ export default createOnDemandWorker({
   module: renderingModule,
   siteData: new Uint8Array(siteData),
   routes: routes.onDemand,
+  formRoutes: routes.forms,
   warmUpPath: "/on-demand/",
 });

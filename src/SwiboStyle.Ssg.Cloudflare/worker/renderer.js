@@ -5,6 +5,8 @@ export const RenderStatus = Object.freeze({
   rendered: 0,
   noSuchPage: 1,
   failed: 2,
+  hostCallWanted: 3,
+  responded: 4,
 });
 
 const consoleLog = { out: (line) => console.log(line), error: (line) => console.error(line) };
@@ -16,7 +18,12 @@ const consoleLog = { out: (line) => console.log(line), error: (line) => console.
  * @param {WebAssembly.Module} module The compiled module.
  * @param {Uint8Array} siteData The site data file written at build time.
  * @param {{ out: (line: string) => void, error: (line: string) => void }} [log]
- * @returns {{ render: (path: string, now: Date) => { status: number, body: Uint8Array }, memoryBytes: () => number }}
+ * @returns {{
+ *   render: (path: string, now: Date) => { status: number, body: Uint8Array },
+ *   submit: (submission: { id: number, path: string, now: string, fields: [string, string][] }) => { status: number, body: Uint8Array },
+ *   resume: (id: number, result: object) => { status: number, body: Uint8Array },
+ *   memoryBytes: () => number,
+ * }}
  */
 export function createRenderer(module, siteData, log = consoleLog) {
   const instance = new WebAssembly.Instance(module, createWasiImports(module, () => instance.exports, log));
@@ -43,6 +50,8 @@ export function createRenderer(module, siteData, log = consoleLog) {
 
   return {
     render: (path, now) => call(exports.swibo_ssg_render, encoder.encode(JSON.stringify({ path, now: formatTime(now) }))),
+    submit: (submission) => call(exports.swibo_ssg_submit, encoder.encode(JSON.stringify(submission))),
+    resume: (id, result) => call(exports.swibo_ssg_resume, encoder.encode(JSON.stringify({ id, result }))),
     memoryBytes: () => exports.memory.buffer.byteLength,
   };
 }

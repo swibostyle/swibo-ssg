@@ -32,6 +32,9 @@ public sealed class RoutePattern
     /// <summary>Whether the last segment is a catch-all parameter, which matches one or more segments.</summary>
     public bool HasCatchAll { get; }
 
+    /// <summary>The names of the parameters, in the order they appear.</summary>
+    internal IReadOnlyList<string> ParameterNames => _parameters.OfType<string>().ToList();
+
     /// <summary>Parses a pattern.</summary>
     /// <exception cref="ArgumentException">
     /// The pattern is not a directory-style site path, a parameter is malformed, a parameter name is used twice,

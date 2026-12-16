@@ -1,7 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Text;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace SwiboStyle.Ssg.Docs.Edge;
 
@@ -11,15 +8,11 @@ namespace SwiboStyle.Ssg.Docs.Edge;
 /// <remarks>
 /// The host allocates each input buffer with <see cref="Allocate"/> and frees it with <see cref="Free"/>.
 /// The module owns the result buffer, which stays valid until the next call to
-/// <see cref="Initialize"/> or <see cref="Render"/>.
+/// <see cref="Initialize"/>, <see cref="Render"/>, <see cref="Submit"/> or <see cref="Resume"/>.
 /// </remarks>
 public static unsafe class EdgeModule
 {
-    private const int Rendered = 0;
-    private const int NoSuchPage = 1;
-    private const int Failed = 2;
-
-    private static DocsSite? _site;
+    private static OnDemandModule? _module;
     private static PageRenderer? _renderer;
     private static byte* _result;
     private static int _resultLength;
@@ -38,66 +31,37 @@ public static unsafe class EdgeModule
     [UnmanagedCallersOnly(EntryPoint = "swibo_ssg_free")]
     public static void Free(byte* buffer) => NativeMemory.Free(buffer);
 
-    /// <summary>Loads the site data, as UTF-8 JSON written at build time. Must be called once before <see cref="Render"/>.</summary>
+    /// <summary>Loads the site data, as UTF-8 JSON written at build time. Must be called once before the other entry points.</summary>
     /// <returns><c>0</c> on success, or <c>2</c> with the error message as the result.</returns>
     [UnmanagedCallersOnly(EntryPoint = "swibo_ssg_initialize")]
     public static int Initialize(byte* siteData, int length)
     {
         try
         {
-            _site = new DocsSite(SiteData.FromJson(new ReadOnlySpan<byte>(siteData, length)));
             _renderer ??= new PageRenderer();
-            SetResult([]);
-            return Rendered;
+            _module = new OnDemandModule(new DocsSite(SiteData.FromJson(new ReadOnlySpan<byte>(siteData, length))), _renderer);
+            return Report(new(OnDemandStatus.Rendered, []));
         }
         catch (Exception exception)
         {
-            return Fail(exception.ToString());
+            return Report(new(OnDemandStatus.Failed, System.Text.Encoding.UTF8.GetBytes(exception.ToString())));
         }
     }
 
-    /// <summary>Renders the page for a request given as UTF-8 JSON with the members <c>path</c> and <c>now</c>.</summary>
-    /// <returns>
-    /// <c>0</c> with the HTML as the result, <c>1</c> when the site has no such page,
-    /// or <c>2</c> with the error message as the result.
-    /// </returns>
+    /// <summary>Renders the page for a request; see <see cref="OnDemandModule.Render"/>.</summary>
+    /// <returns>The status as a number, with the body as the result.</returns>
     [UnmanagedCallersOnly(EntryPoint = "swibo_ssg_render")]
-    public static int Render(byte* request, int length)
-    {
-        try
-        {
-            if (_site is null || _renderer is null)
-            {
-                return Fail("The module has not been initialized with site data.");
-            }
+    public static int Render(byte* request, int length) => Report(Module.Render(new ReadOnlySpan<byte>(request, length)));
 
-            var parsed = JsonSerializer.Deserialize(new ReadOnlySpan<byte>(request, length), EdgeJsonContext.Default.EdgeRequest);
-            if (parsed is not { Path: not null })
-            {
-                return Fail("The request has no path.");
-            }
+    /// <summary>Answers a form submission; see <see cref="OnDemandModule.Submit"/>.</summary>
+    /// <returns>The status as a number, with the body as the result.</returns>
+    [UnmanagedCallersOnly(EntryPoint = "swibo_ssg_submit")]
+    public static int Submit(byte* request, int length) => Report(Module.Submit(new ReadOnlySpan<byte>(request, length)));
 
-            if (_site.Resolve(new OnDemandRequest(parsed.Path, parsed.Now)) is not { } page)
-            {
-                SetResult([]);
-                return NoSuchPage;
-            }
-
-            // The module has no thread pool that could finish a render which is waiting for something.
-            var render = _renderer.RenderAsync(page);
-            if (!render.IsCompleted)
-            {
-                return Fail($"Rendering '{parsed.Path}' did not complete synchronously.");
-            }
-
-            SetResult(Encoding.UTF8.GetBytes(render.GetAwaiter().GetResult()));
-            return Rendered;
-        }
-        catch (Exception exception)
-        {
-            return Fail(exception.ToString());
-        }
-    }
+    /// <summary>Continues a form submission with the result of the host call it waits for; see <see cref="OnDemandModule.Resume"/>.</summary>
+    /// <returns>The status as a number, with the body as the result.</returns>
+    [UnmanagedCallersOnly(EntryPoint = "swibo_ssg_resume")]
+    public static int Resume(byte* request, int length) => Report(Module.Resume(new ReadOnlySpan<byte>(request, length)));
 
     /// <summary>The address of the result of the last call.</summary>
     [UnmanagedCallersOnly(EntryPoint = "swibo_ssg_result")]
@@ -107,26 +71,15 @@ public static unsafe class EdgeModule
     [UnmanagedCallersOnly(EntryPoint = "swibo_ssg_result_length")]
     public static int ResultLength() => _resultLength;
 
-    private static int Fail(string message)
-    {
-        SetResult(Encoding.UTF8.GetBytes(message));
-        return Failed;
-    }
+    private static OnDemandModule Module
+        => _module ?? throw new InvalidOperationException("The module has not been initialized with site data.");
 
-    private static void SetResult(ReadOnlySpan<byte> bytes)
+    private static int Report(OnDemandResult result)
     {
         NativeMemory.Free(_result);
-        _result = (byte*)NativeMemory.Alloc((nuint)bytes.Length);
-        bytes.CopyTo(new Span<byte>(_result, bytes.Length));
-        _resultLength = bytes.Length;
+        _result = (byte*)NativeMemory.Alloc((nuint)result.Body.Length);
+        result.Body.CopyTo(new Span<byte>(_result, result.Body.Length));
+        _resultLength = result.Body.Length;
+        return (int)result.Status;
     }
 }
-
-/// <summary>A request as the host sends it.</summary>
-/// <param name="Path">The requested site path.</param>
-/// <param name="Now">The time of the request.</param>
-internal sealed record EdgeRequest(string? Path, DateTimeOffset Now);
-
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
-[JsonSerializable(typeof(EdgeRequest))]
-internal sealed partial class EdgeJsonContext : JsonSerializerContext;

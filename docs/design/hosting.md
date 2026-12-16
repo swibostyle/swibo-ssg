@@ -72,13 +72,14 @@ export default createOnDemandWorker({
   module: renderingModule,
   siteData: new Uint8Array(siteData),
   routes: routes.onDemand,
+  formRoutes: routes.forms,
   warmUpPath: "/news/",
 });
 ```
 
 サイトの側に残るのは、この入口と、基盤の設定ファイルである。
 入口は、モジュールとデータのファイル名を知っている唯一の場所で、束ねる道具はここから読み込みをたどる。
-要求の扱い（キャッシュ、404、転送）はパッケージの側にあり、パッケージを上げれば直る。
+要求の扱い（キャッシュ、404、転送、フォームの受け付け）はパッケージの側にあり、パッケージを上げれば直る。
 
 ### なぜビルドで複写するか
 

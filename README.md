@@ -7,9 +7,9 @@ A static site generator that renders pages with Razor components.
 The same rendering core is meant to run in two places:
 
 - on regular .NET at build time, to generate every page as a static file
-- as WebAssembly at the edge, to regenerate a single page on demand
+- as WebAssembly at the edge, to regenerate a single page on demand and to answer form submissions
 
-**Status: early design stage. Build-time generation works, and one page is rendered at the edge as a trial. Everything may change, including between the versions of the package.**
+**Status: early design stage. Build-time generation works, and one page and one form are served from the edge as a trial. Everything may change, including between the versions of the package.**
 
 ## Please reimplement rather than depend on this
 
@@ -83,6 +83,7 @@ site.MapCloudflareHeaders([new("/images/*", "Cache-Control", "public, max-age=86
 - Both files are checked before they are written, because the platform silently skips a line it cannot read.
 - Building a project that references the package copies the scripts of a Worker that renders pages on demand to `swibo-ssg-worker/` in the build output. The MSBuild property `SwiboSsgWorkerScriptsDirectory` chooses another directory. The Worker script of the site imports `on-demand.js` from there; `site/worker/index.js` is an example.
 - The WebAssembly module that such a Worker loads is built by each site, as `site/SwiboStyle.Ssg.Docs.Edge/` does.
+- The same Worker accepts the forms a site declares with `OnDemandRouter.MapPost`. The handler is C# in the module, written like a handler of ASP.NET Core's minimal APIs; it awaits requests that the Worker sends on its behalf and names secrets without reading them. The reasons are in [docs/design/forms.md](docs/design/forms.md) (in Japanese).
 
 The reasons are in [docs/design/hosting.md](docs/design/hosting.md) (in Japanese).
 
@@ -90,7 +91,7 @@ The reasons are in [docs/design/hosting.md](docs/design/hosting.md) (in Japanese
 
 Two NuGet packages are published on GitHub Packages, at `https://nuget.pkg.github.com/swibostyle/index.json`: `SwiboStyle.Ssg`, the rendering core, and `SwiboStyle.Ssg.Cloudflare`. They share one version. GitHub Packages asks for a token even to read a public package.
 
-A version is published by pushing a tag named `v` followed by the `Version` in `src/Directory.Build.props`, such as `v0.3.0`. Versions below 1.0 may break compatibility at any time.
+A version is published by pushing a tag named `v` followed by the `Version` in `src/Directory.Build.props`, such as `v0.4.0`. Versions below 1.0 may break compatibility at any time.
 
 ## The documentation site
 
@@ -99,6 +100,7 @@ The site at <https://swibostyle-ssg.kyoki-railway.co.jp/> is `docs/` generated b
 ```sh
 bash scripts/build-site.sh                                            # generate site/dist and the edge module
 node scripts/check-edge-output.mjs                                    # check that both hosts render the same bytes
+node scripts/check-forms.mjs                                          # check form handling, on both hosts
 npx wrangler deploy --config site/wrangler.jsonc                      # publish (maintainer only)
 ```
 

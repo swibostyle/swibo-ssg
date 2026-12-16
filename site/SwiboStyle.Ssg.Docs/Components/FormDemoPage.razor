@@ -1,0 +1,67 @@
+@page "/form/"
+@using System.Globalization
+
+<DocsLayout Title="@Title" CurrentPath="@DocsSite.FormDemoPath" Navigation="@Navigation">
+  <article>
+    <h1>@Title</h1>
+    <p>
+      このページのフォームは、送信を配信の拠点で受け付けます。
+      入力の確かめと、返すページの描画は、WebAssembly にした描画の中核が行います。
+    </p>
+    @if (Greeting is not null)
+    {
+      <p class="form-answer">
+        こんにちは、@(Greeting.Name) さん。
+        @if (Greeting.Previous is { } previous)
+        {
+          <text>この拠点では、<time datetime="@previous.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)">@FormatJapanTime(previous)</time> にも送信がありました。</text>
+        }
+        else
+        {
+          <text>この拠点では、しばらく送信がありませんでした。</text>
+        }
+      </p>
+    }
+    @if (Error is not null)
+    {
+      <p class="form-error" role="alert">@Error</p>
+    }
+    <form method="post" action="@DocsSite.FormDemoPath">
+      <label for="name">呼び名（@DocsSite.FormDemoNameLength 文字まで）</label>
+      <input id="name" name="name" type="text" required maxlength="@DocsSite.FormDemoNameLength" value="@Name">
+      <button type="submit">送信する</button>
+    </form>
+    <h2>確かめ方</h2>
+    <ul>
+      <li>呼び名を入れて送信すると、挨拶の入ったページが返ります。入力した内容は、どこにも保管しません。</li>
+      <li>続けてもう一度送信すると、直前の送信の時刻が出ます。保管しているのは時刻だけで、10 分で消えます。</li>
+      <li>ブラウザの確かめを外して空のまま送ると、入力を保ったまま、誤りを添えたページが返ります。</li>
+    </ul>
+    <p>仕組みは<a href="/design/forms/">設計記録</a>にあります。</p>
+  </article>
+</DocsLayout>
+
+@code {
+    private static readonly TimeSpan JapanOffset = TimeSpan.FromHours(9);
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<NavigationEntry> Navigation { get; set; } = [];
+
+    /// <summary>What the name field starts with: what was submitted, when the form is shown again.</summary>
+    [Parameter]
+    public string Name { get; set; } = "";
+
+    /// <summary>What is wrong with the submitted name.</summary>
+    [Parameter]
+    public string? Error { get; set; }
+
+    /// <summary>The answer to an accepted submission.</summary>
+    [Parameter]
+    public FormDemoGreeting? Greeting { get; set; }
+
+    private static string FormatJapanTime(DateTimeOffset time)
+        => time.ToOffset(JapanOffset).ToString("H時mm分ss秒", CultureInfo.InvariantCulture) + "（日本時間）";
+}
