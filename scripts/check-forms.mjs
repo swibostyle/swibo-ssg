@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { performHostCall, readFormFields } from "../site/worker/lib/forms.js";
+import { answerResponse, performHostCall, readFormFields } from "../site/worker/lib/forms.js";
 import { createOnDemandWorker } from "../site/worker/lib/on-demand.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -116,9 +116,19 @@ for (const name of ["MISSING", "EMPTY", "constructor"]) {
 check(sent.length === 2, "Calls with a missing variable send nothing.");
 await performHostCall({ call: "postForm", url: literal("https://verify.example/check"), fields: [{ name: "ip", value: { clientAddress: true } }, { name: "empty", value: literal("") }] }, { ...host, clientAddress: "" });
 check(sent[2]?.body === "empty=", "A field for the client address is left out when the address is not known.");
+let pulled = 0;
+const endless = new ReadableStream({ pull: (controller) => { pulled++; controller.enqueue(new TextEncoder().encode("x".repeat(16_384))); } }, { highWaterMark: 0 });
+const cut = await performHostCall({ call: "postJson", url: literal("https://x.example/"), json: "{}" }, { ...host, fetch: async () => new Response(endless) });
+check(cut.body.length === 65_536 && pulled <= 5, "A response without an end is read only up to the limit.");
 check((await performHostCall({ call: "remember", key: "k", note: "n", seconds: 60 }, host)).outcome === "failed", "A note that cannot be kept is reported as a failure.");
 check((await performHostCall({ call: "recall", key: "k" }, host)).body === undefined, "A missing note has no body.");
 check((await performHostCall({ call: "postJson", url: literal("https://x.example/"), json: "{}" }, { ...host, fetch: async () => { throw new Error("down"); } })).outcome === "failed", "A request without a response is reported as a failure.");
+
+const redirect = answerResponse({ status: 302, location: "/form/" });
+check(redirect.status === 302 && redirect.headers.get("location") === "/form/" && redirect.headers.get("cache-control") === "no-store", "An answer can send the browser elsewhere, and is not stored.");
+const text = answerResponse({ status: 422, contentType: "text/plain; charset=utf-8", body: "no" });
+check(text.status === 422 && text.headers.get("content-type") === "text/plain; charset=utf-8" && await text.text() === "no", "An answer can be text with a status.");
+check(answerResponse({ status: 204, body: "" }).body === null, "An answer with a status that allows no body has none.");
 
 const submissions = [
   { path: "/form/", now: "2026-01-02T03:04:05Z", fields: [["name", ""]], results: [] },
@@ -132,7 +142,10 @@ const renderer = createRenderer(new WebAssembly.Module(readFileSync(join(root, "
 const scratch = mkdtempSync(join(tmpdir(), "swibo-ssg-forms-"));
 const statuses = [];
 submissions.forEach((submission, index) => {
-  const edge = renderer.submit(submission);
+  let edge = renderer.submit({ id: index, path: submission.path, now: submission.now, fields: submission.fields });
+  for (const result of submission.results) {
+    edge = renderer.resume(index, result);
+  }
   const expected = submitWithBuildProgram(submission, join(scratch, `${index}.json`));
   statuses.push(edge.status);
   check(edge.status === expected.status && Buffer.compare(Buffer.from(edge.body), expected.body) === 0,

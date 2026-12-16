@@ -1,10 +1,11 @@
 namespace SwiboStyle.Ssg.Forms;
 
 /// <summary>
-/// Something a form handler asks the host to do, because the rendering module cannot wait for anything itself.
+/// Something a form handler asks the host to do, because the rendering module cannot reach anything outside itself.
 /// </summary>
 /// <remarks>
 /// A call is data. The handler describes it, the host performs it, and the handler continues with the <see cref="HostCallResult"/>.
+/// Handlers usually make calls through <see cref="HostCalls"/>.
 /// </remarks>
 public abstract record HostCall
 {

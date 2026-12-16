@@ -1,6 +1,6 @@
 import { createRenderer, formatTime, RenderStatus } from "./renderer.js";
 import { createRouteMatcher } from "./routes.js";
-import { MAX_HOST_CALLS, performHostCall, readFormFields } from "./forms.js";
+import { answerResponse, MAX_HOST_CALLS, performHostCall, readFormFields } from "./forms.js";
 
 const CACHE_STATE_HEADER = "x-swibo-ssg-cache";
 const RENDERED_AT_HEADER = "x-swibo-ssg-rendered-at";
@@ -44,6 +44,9 @@ export function createOnDemandWorker({
   // A failure here must not stop the Worker from starting: the next request tries again and reports the error.
   let renderer = tryStartRenderer();
 
+  // Tells the module which submission a host call belongs to. The warm-up submission uses 0.
+  let lastSubmissionId = 0;
+
   function tryStartRenderer() {
     try {
       return startRenderer();
@@ -59,7 +62,7 @@ export function createOnDemandWorker({
       started.render(warmUpPath, new Date(0));
     }
     if (warmUpFormPath !== undefined) {
-      started.submit({ path: warmUpFormPath, now: formatTime(new Date(0)), fields: [], results: [] });
+      started.submit({ id: 0, path: warmUpFormPath, now: formatTime(new Date(0)), fields: [] });
     }
     return started;
   }
@@ -106,8 +109,9 @@ export function createOnDemandWorker({
   }
 
   /**
-   * Answers a form submission: the module decides, and the host calls it asks for are performed here, one at a time.
-   * The module is called again with the results so far after each one, so nothing is kept in it between the calls.
+   * Answers a form submission: the module decides, and the host calls its handler awaits are performed here, one at a time.
+   * The module keeps the suspended handler until the result is handed in. A handler that is never resumed, because
+   * this request was cancelled or the module was restarted, is dropped by the module after a while.
    */
   async function submitForm(request, env, url, path) {
     if (!isFromThisSite(request, url)) {
@@ -125,22 +129,26 @@ export function createOnDemandWorker({
       fetch: (resource, init) => fetch(resource, init),
       notes: await openNotes(),
     };
-    const submission = { path, now: formatTime(new Date()), fields: form.fields, results: [] };
-    for (;;) {
-      const answer = callModule((started) => started.submit(submission));
+    const id = ++lastSubmissionId;
+    let answer = callModule((started) => started.submit({ id, path, now: formatTime(new Date()), fields: form.fields }));
+    for (let calls = 0; ; calls++) {
       switch (answer.status) {
         case RenderStatus.rendered:
           return new Response(answer.body, {
             headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
           });
+        case RenderStatus.responded:
+          return answerResponse(JSON.parse(new TextDecoder().decode(answer.body)));
         case RenderStatus.noSuchPage:
           return notFoundResponse(request, env, notFoundPagePath);
-        case RenderStatus.hostCallWanted:
-          if (submission.results.length >= MAX_HOST_CALLS) {
+        case RenderStatus.hostCallWanted: {
+          if (calls >= MAX_HOST_CALLS) {
             return failureResponse(new TextEncoder().encode(`The form at ${path} asked for more than ${MAX_HOST_CALLS} host calls.`));
           }
-          submission.results.push(await performHostCall(JSON.parse(new TextDecoder().decode(answer.body)), host));
+          const result = await performHostCall(JSON.parse(new TextDecoder().decode(answer.body)), host);
+          answer = callModule((started) => started.resume(id, result));
           break;
+        }
         default:
           return failureResponse(answer.body);
       }

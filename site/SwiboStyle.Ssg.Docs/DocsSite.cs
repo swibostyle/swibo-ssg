@@ -40,7 +40,7 @@ public sealed class DocsSite : IOnDemandSite, IFormSite
                 ["Navigation"] = _data.Navigation,
             })
             .MapPage<FormDemoPage>(_ => FormDemoParameters())
-            .MapForm(FormDemoPath, AnswerFormDemo);
+            .MapPost(FormDemoPath, AnswerFormDemoAsync);
     }
 
     /// <inheritdoc />
@@ -68,25 +68,25 @@ public sealed class DocsSite : IOnDemandSite, IFormSite
     public Page? Resolve(OnDemandRequest request) => _router.Resolve(request);
 
     /// <inheritdoc />
-    public FormResponse? Submit(string path, DateTimeOffset now, FormFields fields) => _router.Submit(path, now, fields);
+    public ValueTask<IResult>? Submit(string path, DateTimeOffset now, FormFields form, HostCalls host)
+        => _router.Submit(path, now, form, host);
 
-    private FormResponse AnswerFormDemo(FormSubmission submission)
+    private async Task<IResult> AnswerFormDemoAsync(FormFields form, HostCalls host, EndpointContext context)
     {
-        var name = submission.Fields["name"].Trim();
+        var name = form["name"].Trim();
         if (name.Length is 0 or > FormDemoNameLength)
         {
             var error = name.Length == 0 ? "呼び名を入れてください。" : $"呼び名は {FormDemoNameLength} 文字までにしてください。";
             return ShowFormDemo(new() { ["Name"] = name, ["Error"] = error });
         }
 
-        var now = submission.Now.ToString("O", CultureInfo.InvariantCulture);
-        return FormResponse.After(HostCall.Recall(LastSubmissionKey), recalled =>
-            FormResponse.After(HostCall.Remember(LastSubmissionKey, now, LastSubmissionLifetime), _ =>
-                ShowFormDemo(new() { ["Greeting"] = new FormDemoGreeting(name, ParseTime(recalled.Body)) })));
+        var previous = ParseTime(await host.RecallAsync(LastSubmissionKey));
+        await host.RememberAsync(LastSubmissionKey, context.Now.ToString("O", CultureInfo.InvariantCulture), LastSubmissionLifetime);
+        return ShowFormDemo(new() { ["Greeting"] = new FormDemoGreeting(name, previous) });
     }
 
-    private FormResponse ShowFormDemo(Dictionary<string, object?> parameters)
-        => FormResponse.Show(Page.Create<FormDemoPage>(FormDemoPath, FormDemoParameters(parameters)));
+    private IResult ShowFormDemo(Dictionary<string, object?> parameters)
+        => Results.Page(Page.Create<FormDemoPage>(FormDemoPath, FormDemoParameters(parameters)));
 
     private Dictionary<string, object?> FormDemoParameters(Dictionary<string, object?>? parameters = null)
         => new(parameters ?? [])

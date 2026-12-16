@@ -120,7 +120,31 @@ async function post(urlText, contentType, body, otherTexts, host) {
     body: body(),
     signal: AbortSignal.timeout(HOST_REQUEST_TIMEOUT_MILLISECONDS),
   });
-  return { outcome: "completed", status: response.status, body: (await response.text()).slice(0, MAX_RESULT_CHARACTERS) };
+  return { outcome: "completed", status: response.status, body: await readTextLimited(response, MAX_RESULT_CHARACTERS) };
+}
+
+/**
+ * Reads the start of a response as text and drops the rest unread, so that a long response cannot fill the memory.
+ */
+async function readTextLimited(response, maxCharacters) {
+  if (response.body === null) {
+    return "";
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      return (text + decoder.decode()).slice(0, maxCharacters);
+    }
+    text += decoder.decode(value, { stream: true });
+    if (text.length >= maxCharacters) {
+      await reader.cancel();
+      return text.slice(0, maxCharacters);
+    }
+  }
 }
 
 /**
@@ -135,4 +159,21 @@ function resolveText(text, host) {
     return typeof value === "string" && value !== "" ? value : null;
   }
   return host.clientAddress;
+}
+
+/**
+ * The answer of a form that is not a page: a redirect, text, JSON or a bare status.
+ *
+ * @param {{ status: number, contentType?: string, location?: string, body?: string }} answer
+ */
+export function answerResponse(answer) {
+  const headers = { "cache-control": "no-store" };
+  if (answer.contentType !== undefined) {
+    headers["content-type"] = answer.contentType;
+  }
+  if (answer.location !== undefined) {
+    headers.location = answer.location;
+  }
+  const hasBody = answer.body !== undefined && ![204, 205, 304].includes(answer.status);
+  return new Response(hasBody ? answer.body : null, { status: answer.status, headers });
 }

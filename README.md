@@ -83,7 +83,7 @@ site.MapCloudflareHeaders([new("/images/*", "Cache-Control", "public, max-age=86
 - Both files are checked before they are written, because the platform silently skips a line it cannot read.
 - Building a project that references the package copies the scripts of a Worker that renders pages on demand to `swibo-ssg-worker/` in the build output. The MSBuild property `SwiboSsgWorkerScriptsDirectory` chooses another directory. The Worker script of the site imports `on-demand.js` from there; `site/worker/index.js` is an example.
 - The WebAssembly module that such a Worker loads is built by each site, as `site/SwiboStyle.Ssg.Docs.Edge/` does.
-- The same Worker accepts the forms a site declares with `OnDemandRouter.MapForm`. The handler is C# in the module; it asks the Worker to send requests on its behalf and names secrets without reading them. The reasons are in [docs/design/forms.md](docs/design/forms.md) (in Japanese).
+- The same Worker accepts the forms a site declares with `OnDemandRouter.MapPost`. The handler is C# in the module, written like a handler of ASP.NET Core's minimal APIs; it awaits requests that the Worker sends on its behalf and names secrets without reading them. The reasons are in [docs/design/forms.md](docs/design/forms.md) (in Japanese).
 
 The reasons are in [docs/design/hosting.md](docs/design/hosting.md) (in Japanese).
 

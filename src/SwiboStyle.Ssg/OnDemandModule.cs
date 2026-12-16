@@ -10,10 +10,16 @@ namespace SwiboStyle.Ssg;
 /// <remarks>
 /// This is the managed side of the boundary between a rendering module and its host.
 /// The module of a site exports functions that pass their input here and hand the result back.
-/// Nothing here waits: a page whose rendering does not finish at once is reported as a failure.
+/// Nothing here waits: a page whose rendering does not finish at once is reported as a failure,
+/// and a form handler that awaits a host call is kept until the host hands in the result with <see cref="Resume"/>.
+/// It is not safe to call from several threads at once.
 /// </remarks>
 public sealed class OnDemandModule
 {
+    // Longer than a host takes for all the calls of one submission. A submission still waiting after this was given up by its host.
+    private static readonly TimeSpan RunLifetime = TimeSpan.FromMinutes(2);
+
+    private readonly Dictionary<long, FormRun> _runs = [];
     private readonly IOnDemandSite _site;
     private readonly PageRenderer _renderer;
 
@@ -50,12 +56,13 @@ public sealed class OnDemandModule
     }
 
     /// <summary>
-    /// Answers a form submission given as UTF-8 JSON with the members <c>path</c>, <c>now</c>,
-    /// <c>fields</c> (pairs of name and value) and <c>results</c> (the results of the host calls asked for so far, in order).
+    /// Starts answering a form submission given as UTF-8 JSON with the members <c>id</c> (a number the host chooses for this submission),
+    /// <c>path</c>, <c>now</c> and <c>fields</c> (pairs of name and value).
     /// </summary>
     /// <returns>
     /// <see cref="OnDemandStatus.Rendered"/> with the HTML of the answer,
-    /// <see cref="OnDemandStatus.HostCallWanted"/> with the next host call as JSON, to be answered by submitting again with its result appended,
+    /// <see cref="OnDemandStatus.Responded"/> with an answer that is not a page, as JSON,
+    /// <see cref="OnDemandStatus.HostCallWanted"/> with the host call the handler awaits as JSON, to be answered with <see cref="Resume"/>,
     /// <see cref="OnDemandStatus.NoSuchPage"/>, or <see cref="OnDemandStatus.Failed"/> with the error message.
     /// </returns>
     public OnDemandResult Submit(ReadOnlySpan<byte> request)
@@ -64,31 +71,105 @@ public sealed class OnDemandModule
         {
             using var parsed = JsonDocument.Parse(request.ToArray());
             var root = parsed.RootElement;
+            var id = root.TryGetProperty("id", out var idValue) ? idValue.GetInt64() : 0;
             var path = root.GetProperty("path").GetString() ?? throw new JsonException("The submission has no path.");
+            var now = root.GetProperty("now").GetDateTimeOffset();
             var fields = new FormFields(root.GetProperty("fields").EnumerateArray().Select(ReadField));
 
-            var response = (_site as IFormSite)?.Submit(path, root.GetProperty("now").GetDateTimeOffset(), fields);
-            foreach (var result in root.GetProperty("results").EnumerateArray())
+            _runs.Remove(id);
+            foreach (var given in _runs.Where(run => run.Value.Started + RunLifetime < now).Select(run => run.Key).ToList())
             {
-                if (response is not AwaitHostCall waiting)
-                {
-                    return Fail($"The form at '{path}' was given more host call results than it asked for.");
-                }
-
-                response = waiting.Then(ReadResult(result));
+                _runs.Remove(given);
             }
 
-            return response switch
+            if (_site is not IFormSite forms)
             {
-                null => NoSuchPage,
-                ShowPage shown => RenderPage(shown.Page),
-                AwaitHostCall waiting => new(OnDemandStatus.HostCallWanted, HostCallJson.Write(waiting.Call)),
-                _ => Fail($"The form at '{path}' answered with an unknown kind of response."),
-            };
+                return NoSuchPage;
+            }
+
+            var run = new FormRun(path, now);
+            return WithoutSynchronizationContext(() => forms.Submit(path, now, fields, run)) is { } answer
+                ? Continue(id, run, answer.AsTask())
+                : NoSuchPage;
         }
         catch (Exception exception)
         {
             return Fail(exception.ToString());
+        }
+    }
+
+    /// <summary>
+    /// Continues a submission whose handler awaits a host call, given as UTF-8 JSON with the members <c>id</c> (as passed to <see cref="Submit"/>)
+    /// and <c>result</c> (what came of the call: <c>outcome</c>, and <c>status</c> and <c>body</c> when there are any).
+    /// </summary>
+    /// <returns>The same kinds of answer as <see cref="Submit"/>.</returns>
+    public OnDemandResult Resume(ReadOnlySpan<byte> request)
+    {
+        try
+        {
+            using var parsed = JsonDocument.Parse(request.ToArray());
+            var id = parsed.RootElement.GetProperty("id").GetInt64();
+            var result = ReadResult(parsed.RootElement.GetProperty("result"));
+            if (!_runs.Remove(id, out var run))
+            {
+                return Fail($"No submission with the id {id} is waiting for a host call.");
+            }
+
+            var answer = run.Answer!;
+            WithoutSynchronizationContext(() =>
+            {
+                run.Complete(result);
+                return true;
+            });
+            return Continue(id, run, answer);
+        }
+        catch (Exception exception)
+        {
+            return Fail(exception.ToString());
+        }
+    }
+
+    private OnDemandResult Continue(long id, FormRun run, Task<IResult> answer)
+    {
+        if (answer.IsCompleted)
+        {
+            return answer.GetAwaiter().GetResult() switch
+            {
+                PageResult shown => RenderPage(shown.Page),
+                NotFoundResult => NoSuchPage,
+                ResponseResult response => new(OnDemandStatus.Responded, ResultJson.Write(response)),
+                null => Fail($"The form at '{run.Path}' answered with no result."),
+                var other => Fail($"The form at '{run.Path}' answered with a {other.GetType()}, which was not created with Results."),
+            };
+        }
+
+        if (run.Next is not { } call)
+        {
+            return Fail(
+                $"The form at '{run.Path}' awaits something that is not a host call. " +
+                "Nothing else ever completes in the rendering module: no timer, no other thread, no network.");
+        }
+
+        run.Answer = answer;
+        _runs[id] = run;
+        return new(OnDemandStatus.HostCallWanted, HostCallJson.Write(call));
+    }
+
+    /// <summary>
+    /// Runs handler code so that whatever it awaits continues right where the awaited task is completed,
+    /// instead of being posted to the caller's synchronization context to run later.
+    /// </summary>
+    private static T WithoutSynchronizationContext<T>(Func<T> action)
+    {
+        var caller = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try
+        {
+            return action();
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(caller);
         }
     }
 
@@ -126,7 +207,7 @@ public sealed class OnDemandModule
 
 /// <summary>What an <see cref="OnDemandModule"/> reports for one request.</summary>
 /// <param name="Status">The kind of answer.</param>
-/// <param name="Body">The HTML, the host call as JSON, or the error message, as UTF-8.</param>
+/// <param name="Body">The HTML, the host call or the answer as JSON, or the error message, as UTF-8.</param>
 public readonly record struct OnDemandResult(OnDemandStatus Status, byte[] Body);
 
 /// <summary>The kind of answer of an <see cref="OnDemandModule"/>. The numbers are what the module's exports return to the host.</summary>
@@ -141,6 +222,9 @@ public enum OnDemandStatus
     /// <summary>The body is an error message.</summary>
     Failed = 2,
 
-    /// <summary>The body describes a host call. The form is submitted again with the result of that call.</summary>
+    /// <summary>The body describes a host call. The submission continues when the host hands in the result of that call.</summary>
     HostCallWanted = 3,
+
+    /// <summary>The body describes an answer that is not a page, as JSON: a status, and a content type, location and body when there are any.</summary>
+    Responded = 4,
 }

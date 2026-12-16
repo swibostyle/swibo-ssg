@@ -8,7 +8,7 @@ namespace SwiboStyle.Ssg.Docs.Edge;
 /// <remarks>
 /// The host allocates each input buffer with <see cref="Allocate"/> and frees it with <see cref="Free"/>.
 /// The module owns the result buffer, which stays valid until the next call to
-/// <see cref="Initialize"/>, <see cref="Render"/> or <see cref="Submit"/>.
+/// <see cref="Initialize"/>, <see cref="Render"/>, <see cref="Submit"/> or <see cref="Resume"/>.
 /// </remarks>
 public static unsafe class EdgeModule
 {
@@ -57,6 +57,11 @@ public static unsafe class EdgeModule
     /// <returns>The status as a number, with the body as the result.</returns>
     [UnmanagedCallersOnly(EntryPoint = "swibo_ssg_submit")]
     public static int Submit(byte* request, int length) => Report(Module.Submit(new ReadOnlySpan<byte>(request, length)));
+
+    /// <summary>Continues a form submission with the result of the host call it waits for; see <see cref="OnDemandModule.Resume"/>.</summary>
+    /// <returns>The status as a number, with the body as the result.</returns>
+    [UnmanagedCallersOnly(EntryPoint = "swibo_ssg_resume")]
+    public static int Resume(byte* request, int length) => Report(Module.Resume(new ReadOnlySpan<byte>(request, length)));
 
     /// <summary>The address of the result of the last call.</summary>
     [UnmanagedCallersOnly(EntryPoint = "swibo_ssg_result")]

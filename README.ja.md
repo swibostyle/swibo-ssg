@@ -83,7 +83,7 @@ site.MapCloudflareHeaders([new("/images/*", "Cache-Control", "public, max-age=86
 - どちらのファイルも、書き出す前に検査します。読めない行を、基盤が黙って読み飛ばすためです。
 - パッケージを参照したプロジェクトをビルドすると、求められたときに描画する Worker のスクリプトが、ビルドの成果物の `swibo-ssg-worker/` に複写されます。MSBuild のプロパティ `SwiboSsgWorkerScriptsDirectory` で、別のディレクトリにできます。サイトの Worker のスクリプトは、そこから `on-demand.js` を読み込みます。`site/worker/index.js` がその例です。
 - その Worker が読み込む WebAssembly のモジュールは、サイトごとに作ります。`site/SwiboStyle.Ssg.Docs.Edge/` がその例です。
-- 同じ Worker が、サイトが `OnDemandRouter.MapForm` で宣言したフォームを受け付けます。答えを決めるのは、モジュールの中の C# です。外への送信は Worker に頼み、秘密は名前で指すだけで、値を読みません。理由は [docs/design/forms.md](docs/design/forms.md) に書いています。
+- 同じ Worker が、サイトが `OnDemandRouter.MapPost` で宣言したフォームを受け付けます。答えを決めるのは、モジュールの中の C# で、ASP.NET Core の Minimal API と同じ書き方をします。外への送信は Worker に頼んで `await` し、秘密は名前で指すだけで、値を読みません。理由は [docs/design/forms.md](docs/design/forms.md) に書いています。
 
 理由は [docs/design/hosting.md](docs/design/hosting.md) に書いています。
 
