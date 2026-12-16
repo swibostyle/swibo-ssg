@@ -117,7 +117,7 @@ public sealed class RoutePattern
         ArgumentNullException.ThrowIfNull(values);
         var segments = _literals.Select((literal, index) => literal ?? ValueOf(_parameters[index]!));
         var path = "/" + string.Concat(segments.Select(segment => segment + "/"));
-        return TryMatch(path, out _)
+        return TryMatch(path, out var matched) && matched.All(value => value.Value == ValueOf(value.Key))
             ? path
             : throw new ArgumentException($"The values for the route '{Template}' do not make a path that it answers: '{path}'.", nameof(values));
 

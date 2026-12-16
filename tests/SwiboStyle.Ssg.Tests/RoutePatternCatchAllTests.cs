@@ -72,4 +72,13 @@ public class RoutePatternCatchAllTests
         Assert.Throws<ArgumentException>(() => new OnDemandRouter().Map("/{*path}/", _ => null));
         Assert.Throws<ArgumentException>(() => new OnDemandRouter().MapPage<SamplePages.Manual.ManualPage>());
     }
+
+    [Fact]
+    public void RejectsAValueWithSeveralSegmentsForAParameterBeforeTheCatchAll()
+    {
+        var pattern = RoutePattern.Parse("/{language}/{*path}/");
+
+        Assert.Equal("/en/guide/start/", pattern.Format(new RouteValues { ["language"] = "en", ["path"] = "guide/start" }));
+        Assert.Throws<ArgumentException>(() => pattern.Format(new RouteValues { ["language"] = "en/guide", ["path"] = "start" }));
+    }
 }
