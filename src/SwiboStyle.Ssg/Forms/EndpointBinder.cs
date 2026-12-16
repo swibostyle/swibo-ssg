@@ -16,18 +16,41 @@ internal static class EndpointBinder
 {
     private delegate object? Source(EndpointContext context);
 
-    public static EndpointDelegate Bind(RoutePattern pattern, Delegate handler)
+    /// <summary>Binds a handler.</summary>
+    /// <param name="pattern">The route the handler answers.</param>
+    /// <param name="handler">The handler as it was written.</param>
+    /// <param name="kind">What the handler answers, which decides what it may take and return.</param>
+    /// <param name="takesJson">Whether the handler takes the body as JSON instead of a form.</param>
+    public static EndpointDelegate Bind(RoutePattern pattern, Delegate handler, EndpointKind kind, out bool takesJson)
     {
         var method = handler.Method;
         var returns = method.ReturnType;
-        if (!typeof(IResult).IsAssignableFrom(returns) && returns != typeof(Task<IResult>) && returns != typeof(ValueTask<IResult>))
+        if (kind == EndpointKind.Task)
+        {
+            if (returns != typeof(Task) && returns != typeof(ValueTask) && returns != typeof(void))
+            {
+                throw new ArgumentException(
+                    $"The task at '{pattern}' returns {returns}. A task returns Task, ValueTask or nothing: no one is waiting for an answer.",
+                    nameof(handler));
+            }
+        }
+        else if (!typeof(IResult).IsAssignableFrom(returns) && returns != typeof(Task<IResult>) && returns != typeof(ValueTask<IResult>))
         {
             throw new ArgumentException(
                 $"The handler of '{pattern}' returns {returns}. A handler returns IResult, Task<IResult> or ValueTask<IResult>; create the result with Results.",
                 nameof(handler));
         }
 
-        var sources = method.GetParameters().Select(parameter => SourceOf(pattern, parameter)).ToArray();
+        var parameters = method.GetParameters();
+        takesJson = parameters.Any(parameter => parameter.ParameterType == typeof(JsonBody));
+        if (takesJson && parameters.Any(parameter => parameter.ParameterType == typeof(FormFields)))
+        {
+            throw new ArgumentException(
+                $"The handler of '{pattern}' takes both {nameof(FormFields)} and {nameof(JsonBody)}. A request has one body: a form or JSON.",
+                nameof(handler));
+        }
+
+        var sources = parameters.Select(parameter => SourceOf(pattern, parameter, kind)).ToArray();
         return context =>
         {
             var arguments = new object?[sources.Length];
@@ -44,7 +67,7 @@ internal static class EndpointBinder
         };
     }
 
-    private static Source SourceOf(RoutePattern pattern, ParameterInfo parameter)
+    private static Source SourceOf(RoutePattern pattern, ParameterInfo parameter, EndpointKind kind)
     {
         var type = parameter.ParameterType;
         if (type == typeof(EndpointContext))
@@ -52,9 +75,17 @@ internal static class EndpointBinder
             return context => context;
         }
 
-        if (type == typeof(FormFields))
+        if (type == typeof(FormFields) || type == typeof(JsonBody))
         {
-            return context => context.Form;
+            if (kind != EndpointKind.Post)
+            {
+                throw new ArgumentException(
+                    $"The parameter '{parameter.Name}' of the handler of '{pattern}' is a {type.Name}, but only a handler mapped with MapPost receives a body.",
+                    nameof(pattern));
+            }
+
+            // The router answers a body of the other kind before the handler is called, so the JSON is there.
+            return type == typeof(FormFields) ? context => context.Form : context => context.Json;
         }
 
         if (type == typeof(HostCalls))
@@ -67,8 +98,8 @@ internal static class EndpointBinder
         {
             throw new ArgumentException(
                 $"The parameter '{parameter.Name}' of the handler of '{pattern}' cannot be bound: the route has no parameter of that name, " +
-                $"and only {nameof(EndpointContext)}, {nameof(FormFields)} and {nameof(HostCalls)} are bound by type. " +
-                "There is no query string, request body other than the form, or service container to take it from.",
+                $"and only {nameof(EndpointContext)}, {nameof(FormFields)}, {nameof(JsonBody)} and {nameof(HostCalls)} are bound by type. " +
+                "There is no query string or service container to take it from, and a body is not read into a type of your own.",
                 nameof(pattern));
         }
 
@@ -126,7 +157,31 @@ internal static class EndpointBinder
             IResult result => new(result),
             Task<IResult> task => new(task),
             ValueTask<IResult> task => task,
+            Task task => new(Finish(task)),
+            ValueTask task => new(Finish(task.AsTask())),
+            null when handler.Method.ReturnType == typeof(void) => new(Finished),
             _ => throw new InvalidOperationException($"The handler of '{pattern}' returned no result."),
         };
     }
+
+    private static IResult Finished => Results.StatusCode(204);
+
+    private static async Task<IResult> Finish(Task task)
+    {
+        await task.ConfigureAwait(false);
+        return Finished;
+    }
+}
+
+/// <summary>What a handler answers.</summary>
+internal enum EndpointKind
+{
+    /// <summary>A request for a page.</summary>
+    Get,
+
+    /// <summary>A submitted form or JSON.</summary>
+    Post,
+
+    /// <summary>A task the site started itself.</summary>
+    Task,
 }

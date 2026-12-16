@@ -17,14 +17,20 @@ public sealed record HostText
     /// <summary>Where the text comes from.</summary>
     public HostTextKind Kind { get; }
 
-    /// <summary>The text itself, or the name of the variable that holds it. Empty for the client address.</summary>
+    /// <summary>The text itself, or the name of the variable that holds it. Empty for the client address and the bearer token.</summary>
     public string Value { get; }
 
     /// <summary>
-    /// The address of the client that submitted the form, as the host sees it.
+    /// The address of the client that sent the request, as the host sees it.
     /// A form field with this value is left out of the request when the host does not know the address.
     /// </summary>
     public static HostText ClientAddress { get; } = new(HostTextKind.ClientAddress, "");
+
+    /// <summary>
+    /// The token the client sent in its <c>Authorization</c> header with the <c>Bearer</c> scheme.
+    /// It is empty when the request has no such header, and for pages and tasks, which answer no single client.
+    /// </summary>
+    public static HostText BearerToken { get; } = new(HostTextKind.BearerToken, "");
 
     /// <summary>Text that is used as written.</summary>
     public static HostText Literal(string text)
@@ -55,4 +61,7 @@ public enum HostTextKind
 
     /// <summary>The host fills in the address of the client.</summary>
     ClientAddress,
+
+    /// <summary>The host fills in the bearer token of the request.</summary>
+    BearerToken,
 }

@@ -11,7 +11,7 @@ namespace SwiboStyle.Ssg;
 /// This is the managed side of the boundary between a rendering module and its host.
 /// The module of a site exports functions that pass their input here and hand the result back.
 /// Nothing here waits: a page whose rendering does not finish at once is reported as a failure,
-/// and a form handler that awaits a host call is kept until the host hands in the result with <see cref="Resume"/>.
+/// and a handler that awaits a host call is kept until the host hands in the result with <see cref="Resume"/>.
 /// It is not safe to call from several threads at once.
 /// </remarks>
 public sealed class OnDemandModule
@@ -19,12 +19,15 @@ public sealed class OnDemandModule
     // Longer than a host takes for all the calls of one submission. A submission still waiting after this was given up by its host.
     private static readonly TimeSpan RunLifetime = TimeSpan.FromMinutes(2);
 
-    private readonly Dictionary<long, FormRun> _runs = [];
+    private readonly Dictionary<long, EndpointRun> _runs = [];
     private readonly IOnDemandSite _site;
     private readonly PageRenderer _renderer;
 
     /// <summary>Creates the module side of a site.</summary>
-    /// <param name="site">The on-demand pages. Its forms are served too when it also implements <see cref="IFormSite"/>.</param>
+    /// <param name="site">
+    /// The on-demand pages. Its forms are served too when it also implements <see cref="IFormSite"/>,
+    /// and its pages and tasks can wait for the host when it also implements <see cref="IEndpointSite"/>.
+    /// </param>
     /// <param name="renderer">Renders the pages.</param>
     public OnDemandModule(IOnDemandSite site, PageRenderer renderer)
     {
@@ -34,9 +37,14 @@ public sealed class OnDemandModule
         _renderer = renderer;
     }
 
-    /// <summary>Renders the page for a request given as UTF-8 JSON with the members <c>path</c> and <c>now</c>.</summary>
+    /// <summary>
+    /// Renders the page for a request given as UTF-8 JSON with the members <c>path</c> and <c>now</c>,
+    /// and <c>id</c> (a number the host chooses for this request) when the host can perform host calls for it.
+    /// </summary>
     /// <returns>
     /// <see cref="OnDemandStatus.Rendered"/> with the HTML, <see cref="OnDemandStatus.NoSuchPage"/>,
+    /// <see cref="OnDemandStatus.Responded"/> with an answer that is not a page, as JSON,
+    /// <see cref="OnDemandStatus.HostCallWanted"/> with the host call the handler awaits as JSON, to be answered with <see cref="Resume"/>,
     /// or <see cref="OnDemandStatus.Failed"/> with the error message.
     /// </returns>
     public OnDemandResult Render(ReadOnlySpan<byte> request)
@@ -44,10 +52,16 @@ public sealed class OnDemandModule
         try
         {
             using var parsed = JsonDocument.Parse(request.ToArray());
-            var path = parsed.RootElement.GetProperty("path").GetString()
-                ?? throw new JsonException("The request has no path.");
-            var now = parsed.RootElement.GetProperty("now").GetDateTimeOffset();
-            return _site.Resolve(new OnDemandRequest(path, now)) is { } page ? RenderPage(page) : NoSuchPage;
+            var root = parsed.RootElement;
+            var id = root.TryGetProperty("id", out var idValue) ? idValue.GetInt64() : 0;
+            var path = root.GetProperty("path").GetString() ?? throw new JsonException("The request has no path.");
+            var now = root.GetProperty("now").GetDateTimeOffset();
+            if (_site is not IEndpointSite endpoints)
+            {
+                return _site.Resolve(new OnDemandRequest(path, now)) is { } page ? RenderPage(page) : NoSuchPage;
+            }
+
+            return Start(id, path, now, run => endpoints.Get(path, now, run));
         }
         catch (Exception exception)
         {
@@ -56,8 +70,9 @@ public sealed class OnDemandModule
     }
 
     /// <summary>
-    /// Starts answering a form submission given as UTF-8 JSON with the members <c>id</c> (a number the host chooses for this submission),
-    /// <c>path</c>, <c>now</c> and <c>fields</c> (pairs of name and value).
+    /// Starts answering a submission given as UTF-8 JSON with the members <c>id</c> (a number the host chooses for this submission),
+    /// <c>path</c>, <c>now</c>, and either <c>fields</c> (pairs of name and value) or <c>json</c> (the JSON body as text).
+    /// With the member <c>task</c> set, it starts the task at the path instead, which the site asked its host to run.
     /// </summary>
     /// <returns>
     /// <see cref="OnDemandStatus.Rendered"/> with the HTML of the answer,
@@ -74,23 +89,15 @@ public sealed class OnDemandModule
             var id = root.TryGetProperty("id", out var idValue) ? idValue.GetInt64() : 0;
             var path = root.GetProperty("path").GetString() ?? throw new JsonException("The submission has no path.");
             var now = root.GetProperty("now").GetDateTimeOffset();
-            var fields = new FormFields(root.GetProperty("fields").EnumerateArray().Select(ReadField));
-
-            _runs.Remove(id);
-            foreach (var given in _runs.Where(run => run.Value.Started + RunLifetime < now).Select(run => run.Key).ToList())
+            if (root.TryGetProperty("task", out var task) && task.ValueKind == JsonValueKind.True)
             {
-                _runs.Remove(given);
+                return _site is IEndpointSite endpoints ? Start(id, path, now, run => endpoints.RunTask(path, now, run)) : NoSuchPage;
             }
 
-            if (_site is not IFormSite forms)
-            {
-                return NoSuchPage;
-            }
-
-            var run = new FormRun(path, now);
-            return WithoutSynchronizationContext(() => forms.Submit(path, now, fields, run)) is { } answer
-                ? Continue(id, run, answer.AsTask())
-                : NoSuchPage;
+            var body = root.TryGetProperty("json", out var json)
+                ? RequestBody.FromJson(json.GetString() ?? throw new JsonException("The JSON body of the submission is not text."))
+                : RequestBody.FromForm(new FormFields(root.GetProperty("fields").EnumerateArray().Select(ReadField)));
+            return _site is IFormSite forms ? Start(id, path, now, run => forms.Submit(path, now, body, run)) : NoSuchPage;
         }
         catch (Exception exception)
         {
@@ -99,7 +106,7 @@ public sealed class OnDemandModule
     }
 
     /// <summary>
-    /// Continues a submission whose handler awaits a host call, given as UTF-8 JSON with the members <c>id</c> (as passed to <see cref="Submit"/>)
+    /// Continues a request whose handler awaits a host call, given as UTF-8 JSON with the members <c>id</c> (as passed to <see cref="Render"/> or <see cref="Submit"/>)
     /// and <c>result</c> (what came of the call: <c>outcome</c>, and <c>status</c> and <c>body</c> when there are any).
     /// </summary>
     /// <returns>The same kinds of answer as <see cref="Submit"/>.</returns>
@@ -112,7 +119,7 @@ public sealed class OnDemandModule
             var result = ReadResult(parsed.RootElement.GetProperty("result"));
             if (!_runs.Remove(id, out var run))
             {
-                return Fail($"No submission with the id {id} is waiting for a host call.");
+                return Fail($"No request with the id {id} is waiting for a host call.");
             }
 
             var answer = run.Answer!;
@@ -129,7 +136,19 @@ public sealed class OnDemandModule
         }
     }
 
-    private OnDemandResult Continue(long id, FormRun run, Task<IResult> answer)
+    private OnDemandResult Start(long id, string path, DateTimeOffset now, Func<EndpointRun, ValueTask<IResult>?> handler)
+    {
+        _runs.Remove(id);
+        foreach (var given in _runs.Where(run => run.Value.Started + RunLifetime < now).Select(run => run.Key).ToList())
+        {
+            _runs.Remove(given);
+        }
+
+        var run = new EndpointRun(path, now);
+        return WithoutSynchronizationContext(() => handler(run)) is { } answer ? Continue(id, run, answer.AsTask()) : NoSuchPage;
+    }
+
+    private OnDemandResult Continue(long id, EndpointRun run, Task<IResult> answer)
     {
         if (answer.IsCompleted)
         {
@@ -138,15 +157,15 @@ public sealed class OnDemandModule
                 PageResult shown => RenderPage(shown.Page),
                 NotFoundResult => NoSuchPage,
                 ResponseResult response => new(OnDemandStatus.Responded, ResultJson.Write(response)),
-                null => Fail($"The form at '{run.Path}' answered with no result."),
-                var other => Fail($"The form at '{run.Path}' answered with a {other.GetType()}, which was not created with Results."),
+                null => Fail($"The handler of '{run.Path}' answered with no result."),
+                var other => Fail($"The handler of '{run.Path}' answered with a {other.GetType()}, which was not created with Results."),
             };
         }
 
         if (run.Next is not { } call)
         {
             return Fail(
-                $"The form at '{run.Path}' awaits something that is not a host call. " +
+                $"The handler of '{run.Path}' awaits something that is not a host call. " +
                 "Nothing else ever completes in the rendering module: no timer, no other thread, no network.");
         }
 
@@ -222,7 +241,7 @@ public enum OnDemandStatus
     /// <summary>The body is an error message.</summary>
     Failed = 2,
 
-    /// <summary>The body describes a host call. The submission continues when the host hands in the result of that call.</summary>
+    /// <summary>The body describes a host call. The request continues when the host hands in the result of that call.</summary>
     HostCallWanted = 3,
 
     /// <summary>The body describes an answer that is not a page, as JSON: a status, and a content type, location and body when there are any.</summary>

@@ -1,8 +1,10 @@
-/** How many host calls one submission may ask for before it is treated as a failure. */
+/** How many host calls one request may ask for before it is treated as a failure, unless the site sets another limit. */
 export const MAX_HOST_CALLS = 8;
 
 const MAX_FORM_FIELDS = 64;
 const MAX_RESULT_CHARACTERS = 64 * 1024;
+// A response that is fetched to be read as a whole, or rows from a database, cut short would be useless. Longer ones fail instead.
+const MAX_DOCUMENT_CHARACTERS = 4 * 1024 * 1024;
 const HOST_REQUEST_TIMEOUT_MILLISECONDS = 10_000;
 const FORM_CONTENT_TYPES = ["application/x-www-form-urlencoded", "multipart/form-data"];
 
@@ -35,6 +37,37 @@ export async function readFormFields(request, maxBytes) {
 
   const fields = [...form].filter(([, value]) => typeof value === "string");
   return fields.length > MAX_FORM_FIELDS ? { refusal: 413 } : { fields };
+}
+
+/**
+ * Reads a body sent as JSON, refusing bodies that are not JSON or are too large.
+ *
+ * @param {Request} request
+ * @param {number} maxBytes
+ * @returns {Promise<{ json: string } | { refusal: number }>} The JSON text, or the HTTP status to refuse with.
+ */
+export async function readJsonBody(request, maxBytes) {
+  const body = await readLimited(request, maxBytes);
+  if (body === null) {
+    return { refusal: 413 };
+  }
+
+  try {
+    const json = new TextDecoder("utf-8", { fatal: true }).decode(body);
+    JSON.parse(json);
+    return { json };
+  } catch {
+    return { refusal: 400 };
+  }
+}
+
+/**
+ * Whether a request says that its body is JSON.
+ *
+ * @param {Request} request
+ */
+export function hasJsonBody(request) {
+  return (request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase() === "application/json";
 }
 
 async function readLimited(request, maxBytes) {
@@ -76,10 +109,12 @@ async function readLimited(request, maxBytes) {
  *
  * @param {object} call The call, as the module describes it.
  * @param {object} host
- * @param {Record<string, unknown>} host.variables The variables and secrets configured on the host.
+ * @param {Record<string, unknown>} host.variables The variables, secrets and bindings configured on the host.
  * @param {string} host.clientAddress The address of the client, or an empty string when it is not known.
+ * @param {string} [host.bearerToken] The bearer token of the request, or an empty string when it has none.
  * @param {typeof fetch} host.fetch
  * @param {{ recall: (key: string) => Promise<string | null>, remember: (key: string, note: string, seconds: number) => Promise<void> }} host.notes
+ * @param {(path: string) => void} [host.startTask] Runs a task of the site later. Missing where tasks cannot be started.
  * @returns {Promise<{ outcome: "completed" | "unconfigured" | "failed", status?: number, body?: string }>}
  */
 export async function performHostCall(call, host) {
@@ -93,6 +128,34 @@ export async function performHostCall(call, host) {
       }
       case "postJson":
         return await post(call.url, "application/json", () => call.json, [], host);
+      case "get":
+        return await get(call, host);
+      case "database":
+        return await runStatements(call, host);
+      case "match":
+        return await match(call, host);
+      case "runModel": {
+        const service = binding(host, call.service);
+        if (typeof service?.run !== "function") {
+          return { outcome: "unconfigured" };
+        }
+        return documentResult(JSON.stringify(await service.run(call.model, JSON.parse(call.input))));
+      }
+      case "putObject": {
+        const bucket = binding(host, call.bucket);
+        if (typeof bucket?.put !== "function") {
+          return { outcome: "unconfigured" };
+        }
+        const content = Uint8Array.from(atob(call.content), (character) => character.charCodeAt(0));
+        await bucket.put(call.key, content, { httpMetadata: { contentType: call.contentType } });
+        return { outcome: "completed" };
+      }
+      case "startTask":
+        if (host.startTask === undefined) {
+          return { outcome: "failed" };
+        }
+        host.startTask(call.path);
+        return { outcome: "completed" };
       case "recall": {
         const note = await host.notes.recall(call.key);
         return note === null ? { outcome: "completed" } : { outcome: "completed", body: note };
@@ -121,6 +184,75 @@ async function post(urlText, contentType, body, otherTexts, host) {
     signal: AbortSignal.timeout(HOST_REQUEST_TIMEOUT_MILLISECONDS),
   });
   return { outcome: "completed", status: response.status, body: await readTextLimited(response, MAX_RESULT_CHARACTERS) };
+}
+
+async function get(call, host) {
+  const url = resolveText(call.url, host);
+  const query = call.query.map(({ name, value }) => [name, resolveText(value, host)]);
+  if (url === null || query.some(([, value]) => value === null)) {
+    return { outcome: "unconfigured" };
+  }
+
+  const target = new URL(url);
+  for (const [name, value] of query) {
+    target.searchParams.append(name, value);
+  }
+  const response = await host.fetch(target.toString(), {
+    method: "GET",
+    headers: call.accept === undefined ? {} : { accept: call.accept },
+    signal: AbortSignal.timeout(HOST_REQUEST_TIMEOUT_MILLISECONDS),
+  });
+  const body = await readTextLimited(response, MAX_DOCUMENT_CHARACTERS + 1);
+  return body.length > MAX_DOCUMENT_CHARACTERS ? { outcome: "failed" } : { outcome: "completed", status: response.status, body };
+}
+
+/**
+ * Runs the statements of a database call as one batch: all of them, or none.
+ */
+async function runStatements(call, host) {
+  const database = binding(host, call.database);
+  if (typeof database?.prepare !== "function") {
+    return { outcome: "unconfigured" };
+  }
+
+  const statements = call.statements.map(({ sql, parameters }) => database.prepare(sql).bind(...parameters));
+  const results = await database.batch(statements);
+  return documentResult(JSON.stringify(results.map((result) => result.results ?? [])));
+}
+
+/**
+ * Tells whether two texts are the same, in a time that does not depend on where they differ.
+ * Both are hashed first, so the comparison also does not depend on their lengths.
+ */
+async function match(call, host) {
+  const expected = resolveText(call.expected, host);
+  if (expected === null) {
+    return { outcome: "unconfigured" };
+  }
+
+  const text = resolveText(call.text, host);
+  if (text === null || text === "" || expected === "") {
+    return { outcome: "failed" };
+  }
+
+  const encoder = new TextEncoder();
+  const [left, right] = await Promise.all([text, expected].map(async (value) => new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value)))));
+  let difference = 0;
+  for (let index = 0; index < left.length; index++) {
+    difference |= left[index] ^ right[index];
+  }
+  return { outcome: difference === 0 ? "completed" : "failed" };
+}
+
+function documentResult(body) {
+  return body.length > MAX_DOCUMENT_CHARACTERS ? { outcome: "failed" } : { outcome: "completed", body };
+}
+
+/**
+ * @returns {any} What is configured on the host under a name, or undefined. Names inherited from Object are not configured.
+ */
+function binding(host, name) {
+  return Object.hasOwn(host.variables, name) ? host.variables[name] : undefined;
 }
 
 /**
@@ -158,11 +290,14 @@ function resolveText(text, host) {
     const value = Object.hasOwn(host.variables, text.variable) ? host.variables[text.variable] : undefined;
     return typeof value === "string" && value !== "" ? value : null;
   }
+  if (text.bearerToken) {
+    return host.bearerToken ?? "";
+  }
   return host.clientAddress;
 }
 
 /**
- * The answer of a form that is not a page: a redirect, text, JSON or a bare status.
+ * An answer that is not a page: a redirect, text, JSON or a bare status.
  *
  * @param {{ status: number, contentType?: string, location?: string, body?: string }} answer
  */

@@ -1,9 +1,9 @@
 namespace SwiboStyle.Ssg.Forms;
 
 /// <summary>
-/// One submission that is being answered: the handler's unfinished work, and the host calls it is waiting for.
+/// One request that is being answered: the handler's unfinished work, and the host calls it is waiting for.
 /// </summary>
-internal sealed class FormRun(string path, DateTimeOffset started) : HostCalls
+internal sealed class EndpointRun(string path, DateTimeOffset started) : HostCalls
 {
     private readonly Queue<(HostCall Call, TaskCompletionSource<HostCallResult> Result)> _waiting = new();
 

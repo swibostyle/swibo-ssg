@@ -1,6 +1,6 @@
 import { createRenderer, formatTime, RenderStatus } from "./renderer.js";
 import { createRouteMatcher } from "./routes.js";
-import { answerResponse, MAX_HOST_CALLS, performHostCall, readFormFields } from "./forms.js";
+import { answerResponse, hasJsonBody, MAX_HOST_CALLS, performHostCall, readFormFields, readJsonBody } from "./forms.js";
 
 const CACHE_STATE_HEADER = "x-swibo-ssg-cache";
 const RENDERED_AT_HEADER = "x-swibo-ssg-rendered-at";
@@ -8,20 +8,23 @@ const DEFAULT_FRESH_SECONDS = 60;
 const STORED_SECONDS = 30 * 24 * 60 * 60;
 const DEFAULT_NOT_FOUND_PAGE_PATH = "/404";
 const DEFAULT_MAX_FORM_BYTES = 64 * 1024;
+const DEFAULT_MAX_JSON_BYTES = 1024 * 1024;
 const NOTES_CACHE_NAME = "swibo-ssg-notes";
 const NOTES_ORIGIN = "https://notes.swibo-ssg.invalid/";
 
 /**
- * Builds the Worker of a site that renders some of its pages on demand and accepts its forms: the object a Worker script exports as its default.
+ * Builds the Worker of a site that renders some of its pages on demand and accepts its forms and JSON: the object a Worker script exports as its default.
  * Call it at the top level of the script, so that the rendering module starts while the Worker starts.
  *
  * @param {object} options
  * @param {WebAssembly.Module} options.module The rendering module, as the script imports it.
  * @param {Uint8Array} options.siteData The site data file written at build time.
  * @param {string[]} options.routes The on-demand routes written at build time, in wildcard form.
- * @param {string[]} [options.formRoutes] The form routes written at build time, in wildcard form.
+ * @param {string[]} [options.formRoutes] The routes of forms and JSON endpoints written at build time, in wildcard form.
  * @param {number} [options.maxFormBytes] The largest form body that is accepted.
- * @param {string} [options.warmUpPath] An on-demand path that is rendered once while the Worker starts.
+ * @param {number} [options.maxJsonBytes] The largest JSON body that is accepted.
+ * @param {number} [options.maxHostCalls] How many host calls one request or task may ask for before it is treated as a failure.
+ * @param {string} [options.warmUpPath] An on-demand path that is rendered once while the Worker starts. No host call is performed for it.
  * @param {string} [options.warmUpFormPath] A form path that answers an empty submission once while the Worker starts. No host call is performed for it.
  * @param {string} [options.notFoundPagePath] The static page served with status 404.
  * @returns {{ fetch: (request: Request, env: { ASSETS: { fetch: typeof fetch }, SWIBO_SSG_FRESH_SECONDS?: string }, ctx: { waitUntil: (promise: Promise<unknown>) => void }) => Promise<Response> }}
@@ -32,6 +35,8 @@ export function createOnDemandWorker({
   routes,
   formRoutes = [],
   maxFormBytes = DEFAULT_MAX_FORM_BYTES,
+  maxJsonBytes = DEFAULT_MAX_JSON_BYTES,
+  maxHostCalls = MAX_HOST_CALLS,
   warmUpPath,
   warmUpFormPath,
   notFoundPagePath = DEFAULT_NOT_FOUND_PAGE_PATH,
@@ -44,8 +49,8 @@ export function createOnDemandWorker({
   // A failure here must not stop the Worker from starting: the next request tries again and reports the error.
   let renderer = tryStartRenderer();
 
-  // Tells the module which submission a host call belongs to. The warm-up submission uses 0.
-  let lastSubmissionId = 0;
+  // Tells the module which request a host call belongs to. The warm-up requests use 0.
+  let lastRequestId = 0;
 
   function tryStartRenderer() {
     try {
@@ -68,13 +73,70 @@ export function createOnDemandWorker({
   }
 
   /**
-   * Renders one page.
+   * Renders one page, performing the host calls its handler awaits. The page is for everyone, so it learns nothing about who asked.
    *
    * @param {string} path
    * @param {Date} now
    */
-  function render(path, now) {
-    return callModule((started) => started.render(path, now));
+  function render(path, now, env, ctx) {
+    const id = ++lastRequestId;
+    return answer(callModule((started) => started.render(path, now, id)), id, createHost(env, ctx, { startsTasks: true }), path);
+  }
+
+  /**
+   * What the module can ask for while it answers one request.
+   */
+  function createHost(env, ctx, { clientAddress = "", bearerToken = "", startsTasks = false } = {}) {
+    let notes;
+    const host = {
+      variables: env,
+      clientAddress,
+      bearerToken,
+      fetch: (resource, init) => fetch(resource, init),
+      notes: {
+        recall: async (key) => (await (notes ??= openNotes())).recall(key),
+        remember: async (key, note, seconds) => (await (notes ??= openNotes())).remember(key, note, seconds),
+      },
+    };
+    if (startsTasks) {
+      host.startTask = (path) => ctx.waitUntil(runTask(path, env, ctx));
+    }
+    return host;
+  }
+
+  /**
+   * Runs a task that a handler started. Nobody waits for it: a failure is only logged. A task cannot start another one.
+   */
+  async function runTask(path, env, ctx) {
+    // Yielding first lets the handler that started the task continue, and its answer be sent.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const id = ++lastRequestId;
+    const started = callModule((module) => module.submit({ id, path, now: formatTime(new Date()), task: true }));
+    const done = await answer(started, id, createHost(env, ctx), path);
+    if (done.status === RenderStatus.noSuchPage) {
+      console.error(`The site has no task at ${path}.`);
+    } else if (done.status === RenderStatus.failed) {
+      console.error(new TextDecoder().decode(done.body));
+    }
+  }
+
+  /**
+   * Performs the host calls a handler awaits, one at a time, until the module gives its answer.
+   * The module keeps the suspended handler until the result is handed in. A handler that is never resumed, because
+   * the request was cancelled or the module was restarted, is dropped by the module after a while.
+   *
+   * @param {{ status: number, body: Uint8Array }} first What the module answered when the request was handed to it.
+   */
+  async function answer(first, id, host, path) {
+    let current = first;
+    for (let calls = 0; current.status === RenderStatus.hostCallWanted; calls++) {
+      if (calls >= maxHostCalls) {
+        return { status: RenderStatus.failed, body: new TextEncoder().encode(`The handler of ${path} asked for more than ${maxHostCalls} host calls.`) };
+      }
+      const result = await performHostCall(JSON.parse(new TextDecoder().decode(current.body)), host);
+      current = callModule((started) => started.resume(id, result));
+    }
+    return current;
   }
 
   /**
@@ -95,13 +157,13 @@ export function createOnDemandWorker({
   /**
    * Replaces a stored page after the response has been sent. A failure leaves the stored page as it is.
    */
-  async function regenerate(cache, cacheKey, path, now) {
+  async function regenerate(cache, cacheKey, path, now, env, ctx) {
     // Rendering is synchronous. Yielding first lets the stored page be returned before the render starts.
     await new Promise((resolve) => setTimeout(resolve, 0));
-    const rendered = render(path, now);
+    const rendered = await render(path, now, env, ctx);
     if (rendered.status === RenderStatus.rendered) {
       await store(cache, cacheKey, rendered.body, now);
-    } else if (rendered.status === RenderStatus.noSuchPage) {
+    } else if (rendered.status === RenderStatus.noSuchPage || rendered.status === RenderStatus.responded) {
       await cache.delete(cacheKey);
     } else {
       console.error(new TextDecoder().decode(rendered.body));
@@ -109,49 +171,37 @@ export function createOnDemandWorker({
   }
 
   /**
-   * Answers a form submission: the module decides, and the host calls its handler awaits are performed here, one at a time.
-   * The module keeps the suspended handler until the result is handed in. A handler that is never resumed, because
-   * this request was cancelled or the module was restarted, is dropped by the module after a while.
+   * Answers a submitted form or JSON: the module decides, and the host calls its handler awaits are performed here.
    */
-  async function submitForm(request, env, url, path) {
+  async function submit(request, env, ctx, url, path) {
     if (!isFromThisSite(request, url)) {
       return refusalResponse(403);
     }
 
-    const form = await readFormFields(request, maxFormBytes);
-    if (form.refusal !== undefined) {
-      return refusalResponse(form.refusal);
+    const body = hasJsonBody(request) ? await readJsonBody(request, maxJsonBytes) : await readFormFields(request, maxFormBytes);
+    if (body.refusal !== undefined) {
+      return refusalResponse(body.refusal);
     }
 
-    const host = {
-      variables: env,
+    const host = createHost(env, ctx, {
       clientAddress: request.headers.get("cf-connecting-ip") ?? "",
-      fetch: (resource, init) => fetch(resource, init),
-      notes: await openNotes(),
-    };
-    const id = ++lastSubmissionId;
-    let answer = callModule((started) => started.submit({ id, path, now: formatTime(new Date()), fields: form.fields }));
-    for (let calls = 0; ; calls++) {
-      switch (answer.status) {
-        case RenderStatus.rendered:
-          return new Response(answer.body, {
-            headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
-          });
-        case RenderStatus.responded:
-          return answerResponse(JSON.parse(new TextDecoder().decode(answer.body)));
-        case RenderStatus.noSuchPage:
-          return notFoundResponse(request, env, notFoundPagePath);
-        case RenderStatus.hostCallWanted: {
-          if (calls >= MAX_HOST_CALLS) {
-            return failureResponse(new TextEncoder().encode(`The form at ${path} asked for more than ${MAX_HOST_CALLS} host calls.`));
-          }
-          const result = await performHostCall(JSON.parse(new TextDecoder().decode(answer.body)), host);
-          answer = callModule((started) => started.resume(id, result));
-          break;
-        }
-        default:
-          return failureResponse(answer.body);
-      }
+      bearerToken: bearerTokenOf(request),
+      startsTasks: true,
+    });
+    const id = ++lastRequestId;
+    const first = callModule((started) => started.submit({ id, path, now: formatTime(new Date()), ...body }));
+    const answered = await answer(first, id, host, path);
+    switch (answered.status) {
+      case RenderStatus.rendered:
+        return new Response(answered.body, {
+          headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+        });
+      case RenderStatus.responded:
+        return answerResponse(JSON.parse(new TextDecoder().decode(answered.body)));
+      case RenderStatus.noSuchPage:
+        return notFoundResponse(request, env, notFoundPagePath);
+      default:
+        return failureResponse(answered.body);
     }
   }
 
@@ -162,8 +212,12 @@ export function createOnDemandWorker({
     const url = new URL(request.url);
     const path = decodePath(url.pathname);
 
-    if (request.method === "POST" && path !== null && isFormRoute(path)) {
-      return submitForm(request, env, url, path);
+    if (request.method === "POST" && path !== null) {
+      // A program that posts JSON names an endpoint without the trailing slash as often as with it. A redirect would lose the body in some clients.
+      const formPath = isFormRoute(path) ? path : !path.endsWith("/") && isFormRoute(path + "/") ? path + "/" : null;
+      if (formPath !== null) {
+        return submit(request, env, ctx, url, formPath);
+      }
     }
     if (request.method !== "GET" && request.method !== "HEAD") {
       const allowed = path !== null && isFormRoute(path) ? "GET, HEAD, POST" : "GET, HEAD";
@@ -194,15 +248,20 @@ export function createOnDemandWorker({
         return pageResponse(request, cached.body, cached.headers.get(RENDERED_AT_HEADER), "hit");
       }
 
-      ctx.waitUntil(regenerate(cache, cacheKey, path, now));
+      ctx.waitUntil(regenerate(cache, cacheKey, path, now, env, ctx));
       return pageResponse(request, cached.body, cached.headers.get(RENDERED_AT_HEADER), "stale");
     }
 
-    const rendered = render(path, now);
+    const rendered = await render(path, now, env, ctx);
     switch (rendered.status) {
       case RenderStatus.rendered:
         ctx.waitUntil(store(cache, cacheKey, rendered.body, now));
         return pageResponse(request, rendered.body, formatTime(now), "render");
+      case RenderStatus.responded: {
+        // An answer that is not a page, such as a redirect or "try again later", is for this request only and is not stored.
+        const response = answerResponse(JSON.parse(new TextDecoder().decode(rendered.body)));
+        return request.method === "HEAD" ? new Response(null, response) : response;
+      }
       case RenderStatus.noSuchPage:
         return notFoundResponse(request, env, notFoundPagePath);
       default:
@@ -261,8 +320,15 @@ function isFromThisSite(request, url) {
   return origin === null || origin === url.origin;
 }
 
+/**
+ * The token of an Authorization header with the Bearer scheme, or an empty string.
+ */
+function bearerTokenOf(request) {
+  return /^Bearer\s+(.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1] ?? "";
+}
+
 function refusalResponse(status) {
-  return new Response(`The form was not accepted (${status}).\n`, {
+  return new Response(`The request was not accepted (${status}).\n`, {
     status,
     headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
   });

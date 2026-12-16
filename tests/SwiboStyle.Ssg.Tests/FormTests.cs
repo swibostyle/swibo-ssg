@@ -308,7 +308,7 @@ public class FormTests
     {
         var site = (IFormSite)Router;
 
-        var answer = await site.Submit("/rooms/a/", DateTimeOffset.UnixEpoch, new FormFields([new("text", "t")]), new AnsweringHost())!.Value;
+        var answer = await site.Submit("/rooms/a/", DateTimeOffset.UnixEpoch, RequestBody.FromForm(new FormFields([new("text", "t")])), new AnsweringHost())!.Value;
 
         Assert.Equal("sent ok, True", Assert.IsType<PageResult>(answer).Page.Parameters["Text"]);
     }

@@ -124,6 +124,56 @@ check((await performHostCall({ call: "remember", key: "k", note: "n", seconds: 6
 check((await performHostCall({ call: "recall", key: "k" }, host)).body === undefined, "A missing note has no body.");
 check((await performHostCall({ call: "postJson", url: literal("https://x.example/"), json: "{}" }, { ...host, fetch: async () => { throw new Error("down"); } })).outcome === "failed", "A request without a response is reported as a failure.");
 
+const ran = [];
+const stored = [];
+const started = [];
+const bound = {
+  ...host,
+  bearerToken: "let-me-in",
+  startTask: (path) => void started.push(path),
+  fetch: async (resource, init) => new Response(`${resource} ${init.method} ${init.headers.accept}`),
+  variables: {
+    KEY: "let-me-in",
+    LIBRARY: {
+      prepare: (sql) => ({ bind: (...parameters) => ({ sql, parameters }) }),
+      batch: async (statements) => {
+        ran.push(statements);
+        return statements.map(({ sql }) => (sql.startsWith("SELECT") ? { results: [{ n: 1 }] } : {}));
+      },
+    },
+    MODEL: { run: async (model, input) => ({ response: `${model} ${input.prompt}` }) },
+    FILES: { put: async (key, content, options) => void stored.push([key, new TextDecoder().decode(content), options.httpMetadata.contentType]) },
+  },
+};
+const statements = [{ sql: "INSERT INTO t VALUES (?, ?)", parameters: ["a", null] }, { sql: "SELECT COUNT(*) AS n FROM t", parameters: [] }];
+const rows = await performHostCall({ call: "database", database: "LIBRARY", statements }, bound);
+check(rows.outcome === "completed" && rows.body === '[[],[{"n":1}]]', `A database call answers with the rows of each statement, got ${JSON.stringify(rows)}.`);
+check(ran.length === 1 && JSON.stringify(ran[0][0]) === '{"sql":"INSERT INTO t VALUES (?, ?)","parameters":["a",null]}', "The statements of a database call run as one batch, with their values bound.");
+for (const database of ["MISSING", "KEY", "toString"]) {
+  check((await performHostCall({ call: "database", database, statements }, bound)).outcome === "unconfigured", `A database call to ${database}, which is no database, is reported as unconfigured.`);
+}
+check((await performHostCall({ call: "database", database: "LIBRARY", statements }, { ...bound, variables: { LIBRARY: { prepare: bound.variables.LIBRARY.prepare, batch: async () => { throw new Error("down"); } } } })).outcome === "failed", "A database that fails is reported as a failure.");
+
+const token = (text, expected) => performHostCall({ call: "match", text, expected }, bound);
+check((await token({ bearerToken: true }, { variable: "KEY" })).outcome === "completed", "The bearer token matches the secret it equals.");
+check((await token(literal("let-me-in "), { variable: "KEY" })).outcome === "failed", "A text does not match a secret it differs from.");
+check((await token({ bearerToken: true }, { variable: "UNSET" })).outcome === "unconfigured", "Matching against a secret that is not configured is reported as unconfigured.");
+check((await performHostCall({ call: "match", text: { bearerToken: true }, expected: literal("") }, { ...bound, bearerToken: "" })).outcome === "failed", "A missing token matches nothing, not even an empty text.");
+
+const fetched = await performHostCall({ call: "get", url: literal("https://books.example/find"), query: [{ name: "q", value: literal("a b") }], accept: "application/json" }, bound);
+check(fetched.status === 200 && fetched.body === "https://books.example/find?q=a+b GET application/json", `A get call sends its query and what it accepts, got ${JSON.stringify(fetched)}.`);
+check((await performHostCall({ call: "get", url: literal("https://books.example/"), query: [] }, { ...bound, fetch: async () => new Response("x".repeat(4 * 1024 * 1024 + 1)) })).outcome === "failed", "A fetched document that is too long fails instead of being cut.");
+
+const answered = await performHostCall({ call: "runModel", service: "MODEL", model: "some-model", input: '{"prompt":"p"}' }, bound);
+check(answered.body === '{"response":"some-model p"}', `A model call answers with the output of the model as JSON, got ${JSON.stringify(answered)}.`);
+check((await performHostCall({ call: "runModel", service: "FILES", model: "m", input: "{}" }, bound)).outcome === "unconfigured", "A model call to something that runs no models is reported as unconfigured.");
+
+const put = await performHostCall({ call: "putObject", bucket: "FILES", key: "a.txt", contentType: "text/plain", content: btoa("hi") }, bound);
+check(put.outcome === "completed" && JSON.stringify(stored) === '[["a.txt","hi","text/plain"]]', "An object is stored with its bytes and its content type.");
+
+check((await performHostCall({ call: "startTask", path: "/tasks/a/" }, bound)).outcome === "completed" && started[0] === "/tasks/a/", "A task is started where the host can start one.");
+check((await performHostCall({ call: "startTask", path: "/tasks/a/" }, host)).outcome === "failed", "A task cannot be started from a task.");
+
 const noteUrls = new Set();
 globalThis.caches.open = async () => ({ match: async (request) => void noteUrls.add(request.url), put: async () => {} });
 for (const key of [".", "..", "a/b", "a%2Fb", "a b", ""]) {

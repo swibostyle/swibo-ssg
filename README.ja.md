@@ -84,6 +84,8 @@ site.MapCloudflareHeaders([new("/images/*", "Cache-Control", "public, max-age=86
 - パッケージを参照したプロジェクトをビルドすると、求められたときに描画する Worker のスクリプトが、ビルドの成果物の `swibo-ssg-worker/` に複写されます。MSBuild のプロパティ `SwiboSsgWorkerScriptsDirectory` で、別のディレクトリにできます。サイトの Worker のスクリプトは、そこから `on-demand.js` を読み込みます。`site/worker/index.js` がその例です。
 - その Worker が読み込む WebAssembly のモジュールは、サイトごとに作ります。`site/SwiboStyle.Ssg.Docs.Edge/` がその例です。
 - 同じ Worker が、サイトが `OnDemandRouter.MapPost` で宣言したフォームを受け付けます。答えを決めるのは、モジュールの中の C# で、ASP.NET Core の Minimal API と同じ書き方をします。外への送信は Worker に頼んで `await` し、秘密は名前で指すだけで、値を読みません。理由は [docs/design/forms.md](docs/design/forms.md) に書いています。
+- ページは、描く前にホストを待てます（`MapGet`）。関数は、D1 のデータベースへの問い合わせ、外への要求、Workers AI のモデル、R2 への書き込みを、バインディングの名前で指して `await` します。`JsonBody` を引数に取る `MapPost` の関数は JSON を受け、`HostCalls.MatchesAsync` は要求のトークンと秘密の見比べを Worker に頼みます。`MapTask` で宣言した仕事は、関数が `StartTaskAsync` で始め、応答の後で動きます。
+- `CloudflareWorkerRoutes.Write` は、Worker が読むルートの一覧を書き、Wrangler のファイルの `assets.run_worker_first` がサイトのルートと食い違えば、ビルドを止めます。
 
 理由は [docs/design/hosting.md](docs/design/hosting.md) に書いています。
 
@@ -91,7 +93,7 @@ site.MapCloudflareHeaders([new("/images/*", "Cache-Control", "public, max-age=86
 
 NuGet パッケージを 2 つ、GitHub Packages（`https://nuget.pkg.github.com/swibostyle/index.json`）で配っています。描画の中核の `SwiboStyle.Ssg` と、`SwiboStyle.Ssg.Cloudflare` です。版は共通です。GitHub Packages は、公開のパッケージを読むときにもトークンを求めます。
 
-`v` に `src/Directory.Build.props` の `Version` を続けた名前のタグ（例：`v0.4.0`）を push すると、その版が公開されます。1.0 より前の版は、いつでも互換性を壊すことがあります。
+`v` に `src/Directory.Build.props` の `Version` を続けた名前のタグ（例：`v0.5.0`）を push すると、その版が公開されます。1.0 より前の版は、いつでも互換性を壊すことがあります。
 
 ## 文書のサイト
 
