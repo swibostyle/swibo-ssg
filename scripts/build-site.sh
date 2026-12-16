@@ -78,6 +78,7 @@ if [ -z "${WASI_SDK_PATH:-}" ]; then
 fi
 
 # Writes the static files, and builds the rendering module with the preview SDK.
-run_dotnet "$solution_dotnet" publish site --configuration Release -p:SwiboSsgEdgeDotnet="$edge_dotnet"
+export SwiboSsgEdgeDotnet="$edge_dotnet"
+run_dotnet "$solution_dotnet" publish site --configuration Release
 
 node scripts/check-worker-routes.mjs

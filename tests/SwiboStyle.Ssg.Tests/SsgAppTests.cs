@@ -68,7 +68,7 @@ public sealed class SsgAppTests : IDisposable
         built.OnDemand.Map("/somewhere/", _ => null);
         await built.RunAsync();
 
-        Assert.Equal(2, await Create("render", "/nowhere/", "2026-01-02T03:04:05Z").RunAsync());
+        Assert.Equal((int)OnDemandStatus.NoSuchPage, await Create("render", "/nowhere/", "2026-01-02T03:04:05Z").RunAsync());
     }
 
     [Fact]

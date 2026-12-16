@@ -11,6 +11,17 @@
     <p class="rendered-at">
       このページが描画された時刻：<time datetime="@RenderedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)">@FormatJapanTime(RenderedAt)</time>
     </p>
+    <p>
+      @if (_lastSubmission is { } submitted)
+      {
+        <text>この拠点では、<a href="@Form.PagePath">フォーム</a>が <time datetime="@submitted.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)">@FormatJapanTime(submitted)</time> に送信されました。</text>
+      }
+      else
+      {
+        <text>この拠点では、しばらく<a href="@Form.PagePath">フォーム</a>の送信がありません。</text>
+      }
+      この一文は、ページのコンポーネントが、描く前に配信の拠点へ問い合わせて得たものです。
+    </p>
     <h2>確かめ方</h2>
     <ul>
       <li>すぐに読み込み直すと、時刻は変わりません。作った結果を、しばらく保管して配っているためです。</li>

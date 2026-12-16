@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using SwiboStyle.Ssg.Docs;
 using SwiboStyle.Ssg.Docs.Pages;
@@ -20,18 +22,29 @@ public class DocsSiteTests
     }
 
     [Fact]
-    public async Task RendersOnDemandPageFromRequestAloneAndIdenticallyEachTime()
+    public async Task RendersOnDemandPageFromRequestAndHostAloneAndIdenticallyEachTime()
     {
-        var page = Page.Create<OnDemand>(
-            OnDemand.PagePath,
-            new Dictionary<string, object?> { ["RenderedAt"] = new DateTimeOffset(2026, 1, 2, 18, 4, 5, TimeSpan.Zero) });
         await using var renderer = new PageRenderer(services => services.AddSingleton(Data));
+        var router = new OnDemandRouter()
+            .MapPage<OnDemand>(context => new Dictionary<string, object?> { ["RenderedAt"] = context.Request.Now });
+        var module = new OnDemandModule(router, renderer);
 
-        var first = await renderer.RenderAsync(page);
-        var second = await renderer.RenderAsync(page);
+        var first = Render(module, 1);
+        var second = Render(module, 2);
 
         Assert.Equal(first, second);
         Assert.Contains("<time datetime=\"2026-01-02T18:04:05Z\">2026年1月3日 3時04分05秒（日本時間）</time>", first);
+        Assert.Contains("<time datetime=\"2026-01-02T18:00:00Z\">2026年1月3日 3時00分00秒（日本時間）</time> に送信されました。", first);
         Assert.Contains($"<a href=\"{OnDemand.PagePath}\" aria-current=\"page\">", first);
+    }
+
+    private static string Render(OnDemandModule module, long id)
+    {
+        var asked = module.Render(JsonSerializer.SerializeToUtf8Bytes(new { id, path = OnDemand.PagePath, now = "2026-01-02T18:04:05Z" }));
+        Assert.Equal($$"""{"call":"recall","key":"{{FormHandler.LastSubmissionKey}}"}""", Encoding.UTF8.GetString(asked.Body));
+
+        var page = module.Resume(JsonSerializer.SerializeToUtf8Bytes(new { id, result = new { outcome = "completed", body = "2026-01-02T18:00:00.0000000+00:00" } }));
+        Assert.Equal(OnDemandStatus.Rendered, page.Status);
+        return Encoding.UTF8.GetString(page.Body);
     }
 }

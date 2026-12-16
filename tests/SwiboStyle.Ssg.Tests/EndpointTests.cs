@@ -52,7 +52,7 @@ public class EndpointTests
 
         var page = module.Resume(Result(7, new { outcome = "completed", status = 200, body = """[[{"title":"Rails","pages":320}]]""" }));
 
-        Assert.Equal(OnDemandStatus.Rendered, page.Status);
+        Assert.True(OnDemandStatus.Rendered == page.Status, Encoding.UTF8.GetString(page.Body));
         Assert.Equal("<!DOCTYPE html>\n<p>Rails (320)</p>", Encoding.UTF8.GetString(page.Body));
     }
 
@@ -270,6 +270,51 @@ public class EndpointTests
         }
     }
 
+    [Fact]
+    public async Task RendersAPageWhoseComponentAwaitsItsHost()
+    {
+        await using var renderer = new PageRenderer();
+        var module = new OnDemandModule(new OnDemandRouter().MapPage<ShelfPage>(), renderer);
+
+        var first = module.Render(Request(11, "/shelf/9784000000000/"));
+
+        Assert.Equal(OnDemandStatus.HostCallWanted, first.Status);
+        Assert.Contains("\"parameters\":[\"9784000000000\"]", Encoding.UTF8.GetString(first.Body), StringComparison.Ordinal);
+
+        var second = module.Resume(Result(11, new { outcome = "completed", status = 200, body = """[[{"title":"Rails"}]]""" }));
+
+        Assert.True(second.Status == OnDemandStatus.HostCallWanted, Encoding.UTF8.GetString(second.Body));
+        Assert.Equal("""{"call":"recall","key":"shelf-note"}""", Encoding.UTF8.GetString(second.Body));
+
+        var page = module.Resume(Result(11, new { outcome = "completed", status = 200, body = "on loan" }));
+
+        Assert.Equal(OnDemandStatus.Rendered, page.Status);
+        Assert.Equal("<!DOCTYPE html>\n<p>Rails, on loan</p>", Encoding.UTF8.GetString(page.Body));
+    }
+
+    [Fact]
+    public async Task RefusesAComponentThatAwaitsSomethingElseThanItsHost()
+    {
+        await using var renderer = new PageRenderer();
+        var module = new OnDemandModule(new OnDemandRouter().MapPage<ShelfPage>(), renderer);
+
+        var failed = module.Render(Request(12, "/shelf/slow/"));
+
+        Assert.Equal(OnDemandStatus.Failed, failed.Status);
+        Assert.Contains("The page of '/shelf/slow/' awaits something that is not a host call.", Encoding.UTF8.GetString(failed.Body), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RefusesToGiveAHostToAPageRenderedWithoutOne()
+    {
+        await using var renderer = new PageRenderer();
+        var page = Page.Create<ShelfPage>("/shelf/9784000000000/", new Dictionary<string, object?> { ["Isbn"] = "9784000000000" });
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => renderer.RenderAsync(page));
+
+        Assert.Contains("rendered without a host", failure.Message, StringComparison.Ordinal);
+    }
+
     private static byte[] Request(long id, string path)
         => JsonSerializer.SerializeToUtf8Bytes(new { id, path, now = Now });
 
@@ -290,3 +335,34 @@ public sealed record EndpointNote(string Text);
 [System.Text.Json.Serialization.JsonSourceGenerationOptions(PropertyNamingPolicy = System.Text.Json.Serialization.JsonKnownNamingPolicy.CamelCase)]
 [System.Text.Json.Serialization.JsonSerializable(typeof(EndpointNote))]
 internal sealed partial class EndpointJson : System.Text.Json.Serialization.JsonSerializerContext;
+
+[Microsoft.AspNetCore.Components.Route("/shelf/{isbn}/")]
+public sealed class ShelfPage : Microsoft.AspNetCore.Components.ComponentBase
+{
+    private string _text = "";
+
+    [Microsoft.AspNetCore.Components.Parameter]
+    public string Isbn { get; set; } = "";
+
+    [Microsoft.AspNetCore.Components.Inject]
+    public HostCalls Host { get; set; } = default!;
+
+    protected override async System.Threading.Tasks.Task OnParametersSetAsync()
+    {
+        if (Isbn == "slow")
+        {
+            await System.Threading.Tasks.Task.Delay(TimeSpan.FromMinutes(1));
+        }
+
+        var books = await Host.QueryAsync("LIBRARY", "SELECT title FROM books WHERE isbn = ?", Isbn);
+        var note = await Host.RecallAsync("shelf-note");
+        _text = $"{books.Rows[0].GetString("title")}, {note}";
+    }
+
+    protected override void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
+    {
+        builder.OpenElement(0, "p");
+        builder.AddContent(1, _text);
+        builder.CloseElement();
+    }
+}

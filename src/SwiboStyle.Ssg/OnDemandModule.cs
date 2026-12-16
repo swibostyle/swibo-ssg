@@ -122,13 +122,8 @@ public sealed class OnDemandModule
                 return Fail($"No request with the id {id} is waiting for a host call.");
             }
 
-            var answer = run.Answer!;
-            WithoutSynchronizationContext(() =>
-            {
-                run.Complete(result);
-                return true;
-            });
-            return Continue(id, run, answer);
+            Complete(run, result);
+            return run.Rendering is { } rendering ? ContinueRendering(id, run, rendering) : Continue(id, run, run.Answer!);
         }
         catch (Exception exception)
         {
@@ -138,10 +133,10 @@ public sealed class OnDemandModule
 
     private OnDemandResult Start(long id, string path, DateTimeOffset now, Func<EndpointRun, ValueTask<IResult>?> handler)
     {
-        _runs.Remove(id);
-        foreach (var given in _runs.Where(run => run.Value.Started + RunLifetime < now).Select(run => run.Key).ToList())
+        foreach (var given in _runs.Where(run => run.Key == id || run.Value.Started + RunLifetime < now).Select(run => run.Key).ToList())
         {
-            _runs.Remove(given);
+            _runs.Remove(given, out var givenUp);
+            givenUp!.Rendering?.Abandon();
         }
 
         var run = new EndpointRun(path, now);
@@ -154,7 +149,7 @@ public sealed class OnDemandModule
         {
             return answer.GetAwaiter().GetResult() switch
             {
-                PageResult shown => RenderPage(shown.Page),
+                PageResult shown => ContinueRendering(id, run, _renderer.Begin(shown.Page, run)),
                 NotFoundResult => NoSuchPage,
                 ResponseResult response => new(OnDemandStatus.Responded, ResultJson.Write(response)),
                 null => Fail($"The handler of '{run.Path}' answered with no result."),
@@ -162,14 +157,36 @@ public sealed class OnDemandModule
             };
         }
 
+        run.Answer = answer;
+        return Wait(id, run, "handler");
+    }
+
+    private OnDemandResult ContinueRendering(long id, EndpointRun run, PageRendering rendering)
+    {
+        if (rendering.IsCompleted)
+        {
+            return new(OnDemandStatus.Rendered, Encoding.UTF8.GetBytes(rendering.Finish()));
+        }
+
+        run.Rendering = rendering;
+        var waiting = Wait(id, run, "page");
+        if (waiting.Status == OnDemandStatus.Failed)
+        {
+            rendering.Abandon();
+        }
+
+        return waiting;
+    }
+
+    private OnDemandResult Wait(long id, EndpointRun run, string waiting)
+    {
         if (run.Next is not { } call)
         {
             return Fail(
-                $"The handler of '{run.Path}' awaits something that is not a host call. " +
+                $"The {waiting} of '{run.Path}' awaits something that is not a host call. " +
                 "Nothing else ever completes in the rendering module: no timer, no other thread, no network.");
         }
 
-        run.Answer = answer;
         _runs[id] = run;
         return new(OnDemandStatus.HostCallWanted, HostCallJson.Write(call));
     }
@@ -190,6 +207,25 @@ public sealed class OnDemandModule
         {
             SynchronizationContext.SetSynchronizationContext(caller);
         }
+    }
+
+    /// <summary>
+    /// Hands a run the result of the host call it waits for, and lets it continue before this returns.
+    /// A handler continues in place; a component continues where its renderer's synchronization context is current.
+    /// </summary>
+    private static void Complete(EndpointRun run, HostCallResult result)
+    {
+        if (run.Rendering is { } rendering)
+        {
+            rendering.InRenderer(() => run.Complete(result));
+            return;
+        }
+
+        WithoutSynchronizationContext(() =>
+        {
+            run.Complete(result);
+            return true;
+        });
     }
 
     private static OnDemandResult NoSuchPage => new(OnDemandStatus.NoSuchPage, []);

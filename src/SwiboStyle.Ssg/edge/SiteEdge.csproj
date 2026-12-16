@@ -9,7 +9,7 @@
     <TargetFramework>net12.0</TargetFramework>
     <RuntimeIdentifier>wasi-wasm</RuntimeIdentifier>
     <OutputType>Exe</OutputType>
-    <AssemblyName>$(SwiboSsgModuleName)</AssemblyName>
+    <AssemblyName>SwiboSsgEdgeModule</AssemblyName>
     <RootNamespace>SwiboSsgEdge</RootNamespace>
     <SwiboSsgIsEdgeModule>true</SwiboSsgIsEdgeModule>
     <IsPackable>false</IsPackable>

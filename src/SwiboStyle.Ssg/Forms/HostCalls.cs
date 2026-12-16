@@ -35,14 +35,14 @@ public abstract class HostCalls
 
     /// <summary>Reads a note left by <see cref="RememberAsync"/>, or <see langword="null"/> when there is none.</summary>
     public async Task<string?> RecallAsync(string key)
-        => (await CallAsync(HostCall.Recall(key)).ConfigureAwait(false)).Body;
+        => (await CallAsync(HostCall.Recall(key))).Body;
 
     /// <summary>
     /// Leaves a note that <see cref="RecallAsync"/> finds until it expires, and tells whether the host kept it.
     /// The host keeps notes on a best-effort basis: a note can be lost early, and is not shared between all locations of the host.
     /// </summary>
     public async Task<bool> RememberAsync(string key, string note, TimeSpan lifetime)
-        => (await CallAsync(HostCall.Remember(key, note, lifetime)).ConfigureAwait(false)).Outcome == HostCallOutcome.Completed;
+        => (await CallAsync(HostCall.Remember(key, note, lifetime))).Outcome == HostCallOutcome.Completed;
 
     /// <summary>Runs one SQL statement on a database of the host and returns its rows.</summary>
     /// <param name="database">The name under which the database is configured on the host.</param>
@@ -50,7 +50,7 @@ public abstract class HostCalls
     /// <param name="parameters">The values, in the order of the placeholders. They are bound, never pasted into the SQL text.</param>
     public async Task<DatabaseResult> QueryAsync(string database, string sql, params DatabaseValue[] parameters)
     {
-        var result = await CallAsync(HostCall.Database(database, [new(sql, parameters)])).ConfigureAwait(false);
+        var result = await CallAsync(HostCall.Database(database, [new(sql, parameters)]));
         return DatabaseResult.FromAll(result) is [var only] ? only : new(DatabaseResult.Failure(result), []);
     }
 
@@ -62,7 +62,7 @@ public abstract class HostCalls
     /// <param name="statements">The statements, at least one.</param>
     public async Task<DatabaseBatchResult> BatchAsync(string database, IEnumerable<DatabaseStatement> statements)
     {
-        var result = await CallAsync(HostCall.Database(database, statements)).ConfigureAwait(false);
+        var result = await CallAsync(HostCall.Database(database, statements));
         return DatabaseResult.FromAll(result) is { } all
             ? new(HostCallOutcome.Completed, all)
             : new(DatabaseResult.Failure(result), []);
@@ -73,7 +73,7 @@ public abstract class HostCalls
     /// The host compares them in constant time; neither enters the module. An expected text that is not configured matches nothing.
     /// </summary>
     public async Task<bool> MatchesAsync(HostText text, HostText expected)
-        => (await CallAsync(HostCall.Match(text, expected)).ConfigureAwait(false)).Outcome == HostCallOutcome.Completed;
+        => (await CallAsync(HostCall.Match(text, expected))).Outcome == HostCallOutcome.Completed;
 
     /// <summary>Runs a model of the host's inference service. The body of the result is the model's answer as JSON.</summary>
     public Task<HostCallResult> RunModelAsync(string service, string model, string inputJson)
@@ -81,7 +81,7 @@ public abstract class HostCalls
 
     /// <summary>Stores an object in a bucket of the host, and tells whether it was stored.</summary>
     public async Task<bool> PutObjectAsync(string bucket, string key, ReadOnlyMemory<byte> content, string contentType)
-        => (await CallAsync(HostCall.PutObject(bucket, key, content, contentType)).ConfigureAwait(false)).Outcome == HostCallOutcome.Completed;
+        => (await CallAsync(HostCall.PutObject(bucket, key, content, contentType))).Outcome == HostCallOutcome.Completed;
 
     /// <summary>
     /// Asks the host to run a task of the site after the answer has been sent, and tells whether the host accepted it.
@@ -89,7 +89,7 @@ public abstract class HostCalls
     /// </summary>
     /// <param name="path">The path of a task mapped with <see cref="OnDemandRouter.MapTask(string, Delegate)"/>.</param>
     public async Task<bool> StartTaskAsync(string path)
-        => (await CallAsync(HostCall.StartTask(path)).ConfigureAwait(false)).Outcome == HostCallOutcome.Completed;
+        => (await CallAsync(HostCall.StartTask(path))).Outcome == HostCallOutcome.Completed;
 }
 
 /// <summary>What came of a batch of database statements.</summary>

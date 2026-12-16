@@ -61,7 +61,8 @@ public sealed class SsgApp
     /// <param name="args">
     /// The arguments of the program. None, or <c>build</c>, writes the site; <c>--output</c> and <c>--worker</c> name the directories
     /// of the static files (<c>dist</c>) and of the files for the host (<c>worker</c>).
-    /// <c>render &lt;path&gt; &lt;time&gt;</c> and <c>submit &lt;file&gt;</c> answer one request from the written site data, as the module must.
+    /// <c>render &lt;path&gt; &lt;time&gt;</c> and <c>replay &lt;request file&gt;</c> answer one request from the written site data, exactly as the module must;
+    /// the exit code is the <see cref="OnDemandStatus"/> of the answer.
     /// </param>
     /// <exception cref="ArgumentException">The arguments are not understood.</exception>
     public static SsgApp Create(string[] args)

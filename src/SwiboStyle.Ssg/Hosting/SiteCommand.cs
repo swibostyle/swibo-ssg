@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -41,9 +40,9 @@ internal sealed record SiteCommand(SiteCommandKind Kind, string OutputDirectory,
         {
             [] or ["build"] => new(SiteCommandKind.Build, output, worker, []),
             ["render", var path, var now] => new(SiteCommandKind.Render, output, worker, [path, now]),
-            ["submit", var file] => new(SiteCommandKind.Submit, output, worker, [file]),
+            ["replay", var file] => new(SiteCommandKind.Replay, output, worker, [file]),
             _ => throw new ArgumentException(
-                "usage: [build] | render <path> <time, ISO 8601> | submit <submission file>, each with [--output <directory>] [--worker <directory>]",
+                "usage: [build] | render <path> <time, ISO 8601> | replay <request file>, each with [--output <directory>] [--worker <directory>]",
                 nameof(args)),
         };
     }
@@ -52,7 +51,7 @@ internal sealed record SiteCommand(SiteCommandKind Kind, string OutputDirectory,
     {
         SiteCommandKind.Build => BuildAsync(site, data),
         SiteCommandKind.Render => RenderAsync(site),
-        _ => SubmitAsync(site),
+        _ => ReplayAsync(site),
     };
 
     private async Task<int> BuildAsync(SsgApp site, SiteDataFile data)
@@ -73,48 +72,58 @@ internal sealed record SiteCommand(SiteCommandKind Kind, string OutputDirectory,
         return 0;
     }
 
-    private async Task<int> RenderAsync(SsgApp site)
-    {
-        var request = new OnDemandRequest(Operands[0], DateTimeOffset.Parse(Operands[1], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind));
-        if (site.OnDemand.Resolve(request) is not { } page)
-        {
-            Console.Error.WriteLine($"No on-demand page at '{request.Path}'.");
-            return 2;
-        }
-
-        await WriteAsync(Encoding.UTF8.GetBytes(await site.Renderer.RenderAsync(page)));
-        return 0;
-    }
+    private Task<int> RenderAsync(SsgApp site)
+        => WriteAsync(new OnDemandModule(site.OnDemand, site.Renderer).Render(RequestJson.Render(Operands[0], Operands[1])));
 
     /// <summary>
-    /// Answers the submission in a file, which holds it as the host sends it to the rendering module, and in <c>results</c>
-    /// the results of the host calls to hand in, in order. With fewer results than the handler asks for, the next host call is written.
+    /// Answers the request in a file, which holds it as the host sends it to the rendering module, and in <c>results</c>
+    /// the results of the host calls to hand in, in order. With fewer results than are asked for, the next host call is written.
+    /// A request with <c>render</c> set asks for a page; any other is a submission.
     /// </summary>
-    private async Task<int> SubmitAsync(SsgApp site)
+    private async Task<int> ReplayAsync(SsgApp site)
     {
         var module = new OnDemandModule(site.OnDemand, site.Renderer);
-        var submission = await File.ReadAllBytesAsync(Operands[0]);
-        using var parsed = JsonDocument.Parse(submission);
-        var result = module.Submit(submission);
+        var request = await File.ReadAllBytesAsync(Operands[0]);
+        using var parsed = JsonDocument.Parse(request);
+        var result = parsed.RootElement.TryGetProperty("render", out var render) && render.ValueKind == JsonValueKind.True
+            ? module.Render(request)
+            : module.Submit(request);
         foreach (var handedIn in parsed.RootElement.GetProperty("results").EnumerateArray())
         {
             if (result.Status != OnDemandStatus.HostCallWanted)
             {
-                Console.Error.WriteLine("The submission was given more host call results than it asked for.");
+                Console.Error.WriteLine("The request was given more host call results than it asked for.");
                 return (int)OnDemandStatus.Failed;
             }
 
             result = module.Resume(Encoding.UTF8.GetBytes($$"""{"id":0,"result":{{handedIn.GetRawText()}}}"""));
         }
 
-        await WriteAsync(result.Body);
-        return (int)result.Status;
+        return await WriteAsync(result);
     }
 
-    private static async Task WriteAsync(byte[] bytes)
+    private static async Task<int> WriteAsync(OnDemandResult result)
     {
         using var output = Console.OpenStandardOutput();
-        await output.WriteAsync(bytes);
+        await output.WriteAsync(result.Body);
+        return (int)result.Status;
+    }
+}
+
+internal static class RequestJson
+{
+    public static byte[] Render(string path, string now)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("path", path);
+            writer.WriteString("now", now);
+            writer.WriteEndObject();
+        }
+
+        return stream.ToArray();
     }
 }
 
@@ -122,5 +131,5 @@ internal enum SiteCommandKind
 {
     Build,
     Render,
-    Submit,
+    Replay,
 }

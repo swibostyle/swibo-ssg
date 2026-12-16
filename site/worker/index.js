@@ -8,5 +8,5 @@ export default createOnDemandWorker({
   siteData: new Uint8Array(siteData),
   routes: routes.onDemand,
   formRoutes: routes.forms,
-  warmUpPath: "/on-demand/",
+  warmUpPath: "/form/",
 });
