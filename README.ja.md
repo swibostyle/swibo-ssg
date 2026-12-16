@@ -93,7 +93,7 @@ site.MapCloudflareHeaders([new("/images/*", "Cache-Control", "public, max-age=86
 
 NuGet パッケージを 2 つ、GitHub Packages（`https://nuget.pkg.github.com/swibostyle/index.json`）で配っています。描画の中核の `SwiboStyle.Ssg` と、`SwiboStyle.Ssg.Cloudflare` です。版は共通です。GitHub Packages は、公開のパッケージを読むときにもトークンを求めます。
 
-`v` に `src/Directory.Build.props` の `Version` を続けた名前のタグ（例：`v0.5.0`）を push すると、その版が公開されます。1.0 より前の版は、いつでも互換性を壊すことがあります。
+`v` に `src/Directory.Build.props` の `Version` を続けた名前のタグ（例：`v0.5.1`）を push すると、その版が公開されます。1.0 より前の版は、いつでも互換性を壊すことがあります。
 
 ## 文書のサイト
 

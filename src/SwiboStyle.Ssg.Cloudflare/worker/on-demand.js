@@ -1,6 +1,6 @@
 import { createRenderer, formatTime, RenderStatus } from "./renderer.js";
 import { createRouteMatcher } from "./routes.js";
-import { answerResponse, hasJsonBody, MAX_HOST_CALLS, performHostCall, readFormFields, readJsonBody } from "./forms.js";
+import { answerResponse, createTaskQueue, hasJsonBody, MAX_HOST_CALLS, performHostCall, readFormFields, readJsonBody } from "./forms.js";
 
 const CACHE_STATE_HEADER = "x-swibo-ssg-cache";
 const RENDERED_AT_HEADER = "x-swibo-ssg-rendered-at";
@@ -99,7 +99,8 @@ export function createOnDemandWorker({
       },
     };
     if (startsTasks) {
-      host.startTask = (path) => ctx.waitUntil(runTask(path, env, ctx));
+      host.tasks = createTaskQueue((path) => ctx.waitUntil(runTask(path, env, ctx)));
+      host.startTask = host.tasks.start;
     }
     return host;
   }
@@ -108,7 +109,7 @@ export function createOnDemandWorker({
    * Runs a task that a handler started. Nobody waits for it: a failure is only logged. A task cannot start another one.
    */
   async function runTask(path, env, ctx) {
-    // Yielding first lets the handler that started the task continue, and its answer be sent.
+    // The handler that started the task has finished. Yielding first lets its answer be sent.
     await new Promise((resolve) => setTimeout(resolve, 0));
     const id = ++lastRequestId;
     const started = callModule((module) => module.submit({ id, path, now: formatTime(new Date()), task: true }));
@@ -128,15 +129,20 @@ export function createOnDemandWorker({
    * @param {{ status: number, body: Uint8Array }} first What the module answered when the request was handed to it.
    */
   async function answer(first, id, host, path) {
-    let current = first;
-    for (let calls = 0; current.status === RenderStatus.hostCallWanted; calls++) {
-      if (calls >= maxHostCalls) {
-        return { status: RenderStatus.failed, body: new TextEncoder().encode(`The handler of ${path} asked for more than ${maxHostCalls} host calls.`) };
+    try {
+      let current = first;
+      for (let calls = 0; current.status === RenderStatus.hostCallWanted; calls++) {
+        if (calls >= maxHostCalls) {
+          return { status: RenderStatus.failed, body: new TextEncoder().encode(`The handler of ${path} asked for more than ${maxHostCalls} host calls.`) };
+        }
+        const result = await performHostCall(JSON.parse(new TextDecoder().decode(current.body)), host);
+        current = callModule((started) => started.resume(id, result));
       }
-      const result = await performHostCall(JSON.parse(new TextDecoder().decode(current.body)), host);
-      current = callModule((started) => started.resume(id, result));
+      return current;
+    } finally {
+      // A handler may await more host calls after it started a task. The task waits until the handler is done with all of them.
+      host.tasks?.release();
     }
-    return current;
   }
 
   /**

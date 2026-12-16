@@ -24,6 +24,9 @@ public readonly record struct DatabaseValue
         _real = real;
     }
 
+    // The largest integer a double-precision number holds exactly: 2^53 - 1.
+    private const long MaxExactInteger = 9_007_199_254_740_991;
+
     private enum Kind
     {
         Null,
@@ -39,7 +42,14 @@ public readonly record struct DatabaseValue
     public static implicit operator DatabaseValue(string? text) => text is null ? Null : new(Kind.Text, text: text);
 
     /// <summary>Binds an integer.</summary>
-    public static implicit operator DatabaseValue(long number) => new(Kind.Integer, integer: number);
+    /// <exception cref="ArgumentOutOfRangeException">The integer is beyond ±(2^53 − 1), which the host cannot bind without changing it.</exception>
+    public static implicit operator DatabaseValue(long number)
+        => number is >= -MaxExactInteger and <= MaxExactInteger
+            ? new(Kind.Integer, integer: number)
+            : throw new ArgumentOutOfRangeException(
+                nameof(number),
+                number,
+                "The host binds numbers as double-precision values, which would change an integer this large. Pass it as text and convert it in the statement, for example with CAST(? AS INTEGER).");
 
     /// <summary>Binds an integer.</summary>
     public static implicit operator DatabaseValue(int number) => new(Kind.Integer, integer: number);

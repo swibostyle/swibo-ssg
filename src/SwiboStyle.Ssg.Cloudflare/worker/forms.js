@@ -297,6 +297,24 @@ function resolveText(text, host) {
 }
 
 /**
+ * Holds the tasks a handler starts until the handler has finished, so that no task runs beside the handler that started it.
+ *
+ * @param {(path: string) => void} run Runs one task.
+ * @returns {{ start: (path: string) => void, release: () => void }} `start` notes a task; `release` runs the noted ones, and from then on every task at once.
+ */
+export function createTaskQueue(run) {
+  let waiting = [];
+  return {
+    start: (path) => (waiting === null ? run(path) : void waiting.push(path)),
+    release: () => {
+      const noted = waiting ?? [];
+      waiting = null;
+      noted.forEach(run);
+    },
+  };
+}
+
+/**
  * An answer that is not a page: a redirect, text, JSON or a bare status.
  *
  * @param {{ status: number, contentType?: string, location?: string, body?: string }} answer

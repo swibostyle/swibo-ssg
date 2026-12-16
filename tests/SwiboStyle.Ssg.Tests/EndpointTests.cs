@@ -192,6 +192,18 @@ public class EndpointTests
     }
 
     [Fact]
+    public void RefusesAnIntegerTheHostWouldChange()
+    {
+        DatabaseValue largest = 9_007_199_254_740_991;
+        DatabaseValue smallest = -9_007_199_254_740_991;
+
+        Assert.Equal("9007199254740991", largest.ToString());
+        Assert.Equal("-9007199254740991", smallest.ToString());
+        Assert.Throws<ArgumentOutOfRangeException>(() => { DatabaseValue value = 9_007_199_254_740_993; });
+        Assert.Throws<ArgumentOutOfRangeException>(() => { DatabaseValue value = long.MinValue; });
+    }
+
+    [Fact]
     public void RejectsHandlersThatCannotBeBound()
     {
         Assert.Throws<ArgumentException>(() => new OnDemandRouter().MapGet("/a/", (FormFields form) => Results.NotFound()));

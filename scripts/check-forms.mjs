@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { answerResponse, performHostCall, readFormFields } from "../site/worker/lib/forms.js";
+import { answerResponse, createTaskQueue, performHostCall, readFormFields } from "../site/worker/lib/forms.js";
 import { createOnDemandWorker, openNotes } from "../site/worker/lib/on-demand.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -173,6 +173,15 @@ check(put.outcome === "completed" && JSON.stringify(stored) === '[["a.txt","hi",
 
 check((await performHostCall({ call: "startTask", path: "/tasks/a/" }, bound)).outcome === "completed" && started[0] === "/tasks/a/", "A task is started where the host can start one.");
 check((await performHostCall({ call: "startTask", path: "/tasks/a/" }, host)).outcome === "failed", "A task cannot be started from a task.");
+
+const ranTasks = [];
+const queue = createTaskQueue((path) => void ranTasks.push(path));
+check((await performHostCall({ call: "startTask", path: "/tasks/b/" }, { ...host, startTask: queue.start })).outcome === "completed" && ranTasks.length === 0, "A started task does not run while its handler may still await host calls.");
+queue.start("/tasks/c/");
+queue.release();
+check(JSON.stringify(ranTasks) === '["/tasks/b/","/tasks/c/"]', "The tasks a handler started run in order once the handler has finished.");
+queue.release();
+check(ranTasks.length === 2, "Tasks run once.");
 
 const noteUrls = new Set();
 globalThis.caches.open = async () => ({ match: async (request) => void noteUrls.add(request.url), put: async () => {} });
