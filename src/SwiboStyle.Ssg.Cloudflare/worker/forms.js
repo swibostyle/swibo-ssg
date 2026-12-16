@@ -86,7 +86,9 @@ export async function performHostCall(call, host) {
   try {
     switch (call.call) {
       case "postForm": {
-        const fields = call.fields.map(({ name, value }) => [name, resolveText(value, host)]);
+        const fields = call.fields
+          .map(({ name, value }) => [name, resolveText(value, host)])
+          .filter(([, value], index) => !(call.fields[index].value.clientAddress && value === ""));
         return await post(call.url, "application/x-www-form-urlencoded", () => new URLSearchParams(fields).toString(), fields.map(([, value]) => value), host);
       }
       case "postJson":

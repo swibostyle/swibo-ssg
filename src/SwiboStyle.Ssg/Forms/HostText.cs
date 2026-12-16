@@ -20,7 +20,10 @@ public sealed record HostText
     /// <summary>The text itself, or the name of the variable that holds it. Empty for the client address.</summary>
     public string Value { get; }
 
-    /// <summary>The address of the client that submitted the form, as the host sees it.</summary>
+    /// <summary>
+    /// The address of the client that submitted the form, as the host sees it.
+    /// A form field with this value is left out of the request when the host does not know the address.
+    /// </summary>
     public static HostText ClientAddress { get; } = new(HostTextKind.ClientAddress, "");
 
     /// <summary>Text that is used as written.</summary>

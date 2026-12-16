@@ -22,6 +22,7 @@ const NOTES_ORIGIN = "https://notes.swibo-ssg.invalid/";
  * @param {string[]} [options.formRoutes] The form routes written at build time, in wildcard form.
  * @param {number} [options.maxFormBytes] The largest form body that is accepted.
  * @param {string} [options.warmUpPath] An on-demand path that is rendered once while the Worker starts.
+ * @param {string} [options.warmUpFormPath] A form path that answers an empty submission once while the Worker starts. No host call is performed for it.
  * @param {string} [options.notFoundPagePath] The static page served with status 404.
  * @returns {{ fetch: (request: Request, env: { ASSETS: { fetch: typeof fetch }, SWIBO_SSG_FRESH_SECONDS?: string }, ctx: { waitUntil: (promise: Promise<unknown>) => void }) => Promise<Response> }}
  */
@@ -32,6 +33,7 @@ export function createOnDemandWorker({
   formRoutes = [],
   maxFormBytes = DEFAULT_MAX_FORM_BYTES,
   warmUpPath,
+  warmUpFormPath,
   notFoundPagePath = DEFAULT_NOT_FOUND_PAGE_PATH,
 }) {
   const isOnDemandRoute = createRouteMatcher(routes);
@@ -55,6 +57,9 @@ export function createOnDemandWorker({
     const started = createRenderer(module, siteData);
     if (warmUpPath !== undefined) {
       started.render(warmUpPath, new Date(0));
+    }
+    if (warmUpFormPath !== undefined) {
+      started.submit({ path: warmUpFormPath, now: formatTime(new Date(0)), fields: [], results: [] });
     }
     return started;
   }
@@ -105,9 +110,7 @@ export function createOnDemandWorker({
    * The module is called again with the results so far after each one, so nothing is kept in it between the calls.
    */
   async function submitForm(request, env, url, path) {
-    // A page of another site must not be able to submit a form here with the visitor's browser.
-    const origin = request.headers.get("origin");
-    if (origin !== null && origin !== url.origin) {
+    if (!isFromThisSite(request, url)) {
       return refusalResponse(403);
     }
 
@@ -168,7 +171,7 @@ export function createOnDemandWorker({
       if (isFormRoute(path)) {
         return env.ASSETS.fetch(request);
       }
-      return !path.endsWith("/") && isOnDemandRoute(path + "/")
+      return !path.endsWith("/") && (isOnDemandRoute(path + "/") || isFormRoute(path + "/"))
         ? new Response(null, { status: 307, headers: { location: url.pathname + "/" + url.search } })
         : notFoundResponse(request, env, notFoundPagePath);
     }
@@ -236,8 +239,25 @@ async function notFoundResponse(request, env, notFoundPagePath) {
   });
 }
 
+/**
+ * Whether a submission was not sent by a page of another site using the visitor's browser.
+ * Browsers say where a request comes from in Sec-Fetch-Site. Older ones only send Origin, which a referrer policy
+ * can blank out, so it is consulted only when the first header is missing. A request with neither is not from a browser.
+ */
+function isFromThisSite(request, url) {
+  const fetchSite = request.headers.get("sec-fetch-site");
+  if (fetchSite !== null) {
+    return fetchSite === "same-origin";
+  }
+  const origin = request.headers.get("origin");
+  return origin === null || origin === url.origin;
+}
+
 function refusalResponse(status) {
-  return new Response(null, { status, headers: { "cache-control": "no-store" } });
+  return new Response(`The form was not accepted (${status}).\n`, {
+    status,
+    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+  });
 }
 
 /**

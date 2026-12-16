@@ -60,10 +60,24 @@ check(second.includes("にも送信がありました"), "The next submission is
 
 check((await post("name=Aoi", { origin: "https://other.example" })).status === 403, "A submission from another origin is refused.");
 check((await post("name=Aoi", { origin })).status === 200, "A submission from the same origin is accepted.");
+check((await post("name=Aoi", { origin, "sec-fetch-site": "cross-site" })).status === 403, "A submission that the browser marks as from another site is refused.");
+check((await post("name=Aoi", { origin, "sec-fetch-site": "same-site" })).status === 403, "A submission from another origin of the same site is refused.");
+check((await post("name=Aoi", { origin: "null", "sec-fetch-site": "same-origin" })).status === 200, "A submission that the browser marks as from this origin is accepted, even when its origin is blanked out.");
 check((await post("name=Aoi", { "content-type": "text/plain" })).status === 415, "A body that is not a form is refused.");
 check((await post("name=" + "a".repeat(70_000))).status === 413, "A form that is too large is refused.");
 check((await worker.fetch(new Request(origin + "/on-demand/", { method: "POST", body: "" }), env, ctx)).status === 405, "A path without a form does not accept a submission.");
 check((await worker.fetch(new Request(formUrl), env, ctx)).status === 200, "The page of the form is rendered on request.");
+
+const formOnly = createOnDemandWorker({
+  module: new WebAssembly.Module(readFileSync(join(root, "site/worker/swibo-ssg-docs-edge.wasm"))),
+  siteData: readFileSync(siteDataFile),
+  routes: [],
+  formRoutes: routes.forms,
+  warmUpFormPath: "/form/",
+});
+check(await (await formOnly.fetch(new Request(formUrl), env, ctx)).text() === "not found page", "The page of a form that is not rendered on request comes from the static files.");
+check((await formOnly.fetch(new Request(origin + "/form"), env, ctx)).headers.get("location") === "/form/", "A form path without its trailing slash is redirected.");
+check((await (await formOnly.fetch(new Request(formUrl, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "name=Aoi" }), env, ctx)).text()).includes("こんにちは、Aoi さん。"), "A Worker with forms only answers submissions.");
 
 const multipart = new FormData();
 multipart.set("name", "Aoi");
@@ -100,6 +114,8 @@ for (const name of ["MISSING", "EMPTY", "constructor"]) {
   check(result.outcome === "unconfigured", `Nothing is sent when the variable ${name} is not configured.`);
 }
 check(sent.length === 2, "Calls with a missing variable send nothing.");
+await performHostCall({ call: "postForm", url: literal("https://verify.example/check"), fields: [{ name: "ip", value: { clientAddress: true } }, { name: "empty", value: literal("") }] }, { ...host, clientAddress: "" });
+check(sent[2]?.body === "empty=", "A field for the client address is left out when the address is not known.");
 check((await performHostCall({ call: "remember", key: "k", note: "n", seconds: 60 }, host)).outcome === "failed", "A note that cannot be kept is reported as a failure.");
 check((await performHostCall({ call: "recall", key: "k" }, host)).body === undefined, "A missing note has no body.");
 check((await performHostCall({ call: "postJson", url: literal("https://x.example/"), json: "{}" }, { ...host, fetch: async () => { throw new Error("down"); } })).outcome === "failed", "A request without a response is reported as a failure.");
