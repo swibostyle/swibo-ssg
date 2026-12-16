@@ -229,7 +229,7 @@ console.log(`Forms: the Worker script answers submissions, and ${submissions.len
 
 function submitWithBuildProgram(submission, file) {
   writeFileSync(file, JSON.stringify(submission));
-  const args = ["run", "--project", join(root, "site/SwiboStyle.Ssg.Docs.Build"), "--configuration", "Release", "--no-build", "--", "submit", siteDataFile, file];
+  const args = ["run", "--project", join(root, "site"), "--configuration", "Release", "--no-build", "--", "submit", file];
   try {
     return { status: 0, body: execFileSync(findDotnet(), args, { cwd: root, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "inherit"] }) };
   } catch (error) {

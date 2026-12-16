@@ -2,8 +2,8 @@
 # Generates the documentation site: the static files into site/dist, and the WebAssembly module and
 # site data that the edge host loads into site/worker.
 # Installs whatever is missing into local, ignored directories, so that it also runs on build machines
-# that ship neither .NET nor the WASI SDK: the .NET SDK for the solution, the preview .NET SDK pinned by
-# the edge project, and the WASI SDK. Needs bash, curl, tar and node.
+# that ship neither .NET nor the WASI SDK: the .NET SDK for the solution, the preview .NET SDK pinned for
+# the rendering module, and the WASI SDK. Needs bash, curl, tar and node.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -12,8 +12,7 @@ export DOTNET_NOLOGO=1
 export DOTNET_CLI_TELEMETRY_OPTOUT=1
 export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
 
-edge_project=site/SwiboStyle.Ssg.Docs.Edge
-edge_module=swibo-ssg-docs-edge.wasm
+edge_project=src/SwiboStyle.Ssg/edge
 dotnet_dir="${DOTNET_INSTALL_DIR:-$PWD/.dotnet}"
 wasi_sdk_version=34
 wasi_sdk_archive="wasi-sdk-$wasi_sdk_version.0-x86_64-linux.tar.gz"
@@ -78,10 +77,7 @@ if [ -z "${WASI_SDK_PATH:-}" ]; then
   fi
 fi
 
-run_dotnet "$solution_dotnet" run --project site/SwiboStyle.Ssg.Docs.Build --configuration Release -- build docs site/assets site/dist site/worker/site-data.json site/worker/routes.json
-
-# Run from the project directory, so that its global.json selects the preview SDK.
-(cd "$edge_project" && run_dotnet "$edge_dotnet" publish --configuration Release --output bin/publish)
-cp "$edge_project/bin/publish/$edge_module" "site/worker/$edge_module"
+# Writes the static files, and builds the rendering module with the preview SDK.
+run_dotnet "$solution_dotnet" publish site --configuration Release -p:SwiboSsgEdgeDotnet="$edge_dotnet"
 
 node scripts/check-worker-routes.mjs

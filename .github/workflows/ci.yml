@@ -43,7 +43,7 @@ jobs:
       - name: Pack
         run: dotnet pack SwiboStyle.Ssg.slnx -c Release --no-build --output packages
       - name: Generate site
-        run: dotnet run --project site/SwiboStyle.Ssg.Docs.Build -c Release --no-build -- build docs site/assets site/dist site/worker/site-data.json site/worker/routes.json
+        run: dotnet run --project site -c Release --no-build
 
   edge:
     runs-on: ubuntu-latest

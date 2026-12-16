@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Checks the central promise of the project: the WebAssembly module renders an on-demand page
-// to exactly the bytes that the build program renders on regular .NET from the same input.
+// to exactly the bytes that the site's program renders on regular .NET from the same input.
 // Run scripts/build-site.sh first. Uses the dotnet on PATH, or the one that script installed.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -51,7 +51,7 @@ console.log(`${onDemandPath}: ${edge.body.length} bytes, identical on both hosts
 function renderWithBuildProgram(path, time) {
   return execFileSync(
     findDotnet(),
-    ["run", "--project", join(root, "site/SwiboStyle.Ssg.Docs.Build"), "--configuration", "Release", "--", "render", siteDataFile, path, formatTime(time)],
+    ["run", "--project", join(root, "site"), "--configuration", "Release", "--", "render", path, formatTime(time)],
     { cwd: root, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "inherit"] });
 }
 

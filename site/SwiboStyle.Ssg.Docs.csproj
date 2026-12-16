@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>SwiboStyle.Ssg.Docs</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <DefaultItemExcludes>$(DefaultItemExcludes);dist/**;worker/**</DefaultItemExcludes>
+    <SwiboSsgModuleName>swibo-ssg-docs-edge</SwiboSsgModuleName>
+    <SwiboSsgWorkerScriptsDirectory>$(MSBuildProjectDirectory)/worker/lib/</SwiboSsgWorkerScriptsDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../src/SwiboStyle.Ssg/SwiboStyle.Ssg.csproj" />
+  </ItemGroup>
+  <!-- A site that references the packages gets these targets from them; inside this repository they are imported by hand. -->
+  <Import Project="../src/SwiboStyle.Ssg/build/SwiboStyle.Ssg.targets" />
+  <Import Project="../src/SwiboStyle.Ssg.Cloudflare/build/SwiboStyle.Ssg.Cloudflare.targets" />
+</Project>

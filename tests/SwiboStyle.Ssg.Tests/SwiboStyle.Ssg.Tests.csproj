@@ -10,7 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/SwiboStyle.Ssg/SwiboStyle.Ssg.csproj" />
     <ProjectReference Include="../../src/SwiboStyle.Ssg.Cloudflare/SwiboStyle.Ssg.Cloudflare.csproj" />
-    <ProjectReference Include="../../site/SwiboStyle.Ssg.Docs/SwiboStyle.Ssg.Docs.csproj" />
+    <ProjectReference Include="../../site/SwiboStyle.Ssg.Docs.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Update="RouteMatchingCases.json" CopyToOutputDirectory="PreserveNewest" />

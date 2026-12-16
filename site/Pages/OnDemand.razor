@@ -1,9 +1,9 @@
 @page "/on-demand/"
 @using System.Globalization
 
-<DocsLayout Title="@Title" CurrentPath="@DocsSite.OnDemandDemoPath" Navigation="@Navigation">
+<DocsLayout Title="@PageTitle" CurrentPath="@PagePath">
   <article>
-    <h1>@Title</h1>
+    <h1>@PageTitle</h1>
     <p>
       このページには、静的なファイルがありません。
       求められたときに、WebAssembly にした描画の中核が、配信の拠点でこの HTML を作っています。
@@ -29,14 +29,13 @@
 @code {
     private static readonly TimeSpan JapanOffset = TimeSpan.FromHours(9);
 
-    [Parameter, EditorRequired]
-    public string Title { get; set; } = "";
+    /// <summary>The path of the page, as its <c>@page</c> directive declares it.</summary>
+    public const string PagePath = "/on-demand/";
+
+    public const string PageTitle = "求められたときに描画するページ";
 
     [Parameter, EditorRequired]
     public DateTimeOffset RenderedAt { get; set; }
-
-    [Parameter, EditorRequired]
-    public IReadOnlyList<NavigationEntry> Navigation { get; set; } = [];
 
     private static string FormatJapanTime(DateTimeOffset time)
         => time.ToOffset(JapanOffset).ToString("yyyy年M月d日 H時mm分ss秒", CultureInfo.InvariantCulture) + "（日本時間）";

@@ -1,3 +1,4 @@
+@inject SiteData Data
 <html lang="ja">
 <head>
   <meta charset="utf-8">
@@ -13,7 +14,7 @@
   <div class="site-body">
     <nav class="site-nav" aria-label="文書の一覧">
       <ul>
-        @foreach (var entry in Navigation)
+        @foreach (var entry in Data.Navigation)
         {
           <li style="--depth: @entry.Depth">
             <a href="@entry.Path" aria-current="@(entry.Path == CurrentPath ? "page" : null)">@entry.Title</a>
@@ -37,9 +38,6 @@
 
     [Parameter, EditorRequired]
     public string CurrentPath { get; set; } = "";
-
-    [Parameter, EditorRequired]
-    public IReadOnlyList<NavigationEntry> Navigation { get; set; } = [];
 
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
