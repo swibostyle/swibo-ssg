@@ -7,9 +7,9 @@ Razor コンポーネントでページを描画する、静的サイトジェ�
 同じ描画の中核を、二つの場所で動かすことを目指しています。
 
 - ビルド時に、通常の .NET の上で。すべてのページを静的なファイルとして生成します。
-- エッジで、WebAssembly として。求められた 1 ページだけを生成し直します。
+- エッジで、WebAssembly として。求められた 1 ページだけを生成し直し、フォームの送信に答えます。
 
-**状態：設計の初期段階です。ビルド時の生成は動いていて、エッジでの描画は 1 ページで試しています。パッケージの版の間も含めて、すべてが変わる可能性があります。**
+**状態：設計の初期段階です。ビルド時の生成は動いていて、エッジでは、ページとフォームをひとつずつ試しています。パッケージの版の間も含めて、すべてが変わる可能性があります。**
 
 ## 依存するより、再実装をお勧めします
 
@@ -83,6 +83,7 @@ site.MapCloudflareHeaders([new("/images/*", "Cache-Control", "public, max-age=86
 - どちらのファイルも、書き出す前に検査します。読めない行を、基盤が黙って読み飛ばすためです。
 - パッケージを参照したプロジェクトをビルドすると、求められたときに描画する Worker のスクリプトが、ビルドの成果物の `swibo-ssg-worker/` に複写されます。MSBuild のプロパティ `SwiboSsgWorkerScriptsDirectory` で、別のディレクトリにできます。サイトの Worker のスクリプトは、そこから `on-demand.js` を読み込みます。`site/worker/index.js` がその例です。
 - その Worker が読み込む WebAssembly のモジュールは、サイトごとに作ります。`site/SwiboStyle.Ssg.Docs.Edge/` がその例です。
+- 同じ Worker が、サイトが `OnDemandRouter.MapForm` で宣言したフォームを受け付けます。答えを決めるのは、モジュールの中の C# です。外への送信は Worker に頼み、秘密は名前で指すだけで、値を読みません。理由は [docs/design/forms.md](docs/design/forms.md) に書いています。
 
 理由は [docs/design/hosting.md](docs/design/hosting.md) に書いています。
 
@@ -90,7 +91,7 @@ site.MapCloudflareHeaders([new("/images/*", "Cache-Control", "public, max-age=86
 
 NuGet パッケージを 2 つ、GitHub Packages（`https://nuget.pkg.github.com/swibostyle/index.json`）で配っています。描画の中核の `SwiboStyle.Ssg` と、`SwiboStyle.Ssg.Cloudflare` です。版は共通です。GitHub Packages は、公開のパッケージを読むときにもトークンを求めます。
 
-`v` に `src/Directory.Build.props` の `Version` を続けた名前のタグ（例：`v0.3.0`）を push すると、その版が公開されます。1.0 より前の版は、いつでも互換性を壊すことがあります。
+`v` に `src/Directory.Build.props` の `Version` を続けた名前のタグ（例：`v0.4.0`）を push すると、その版が公開されます。1.0 より前の版は、いつでも互換性を壊すことがあります。
 
 ## 文書のサイト
 
@@ -99,6 +100,7 @@ NuGet パッケージを 2 つ、GitHub Packages（`https://nuget.pkg.github.com
 ```sh
 bash scripts/build-site.sh                                            # site/dist とエッジ用のモジュールを生成
 node scripts/check-edge-output.mjs                                    # 二つのホストが同じバイト列を描画することを検査
+node scripts/check-forms.mjs                                          # フォームの受け付けを、二つのホストで検査
 npx wrangler deploy --config site/wrangler.jsonc                      # 公開（メンテナのみ）
 ```
 

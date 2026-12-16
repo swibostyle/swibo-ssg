@@ -36,6 +36,7 @@ dotnet test   SwiboStyle.Ssg.slnx
 dotnet format SwiboStyle.Ssg.slnx --verify-no-changes
 bash scripts/build-site.sh          # 文書のサイトと、エッジ用のモジュールを生成
 node scripts/check-edge-output.mjs  # ビルド時とエッジで、同じ出力になることを検査
+node scripts/check-forms.mjs        # フォームの受け付けを、同じ出力になることも含めて検査
 ```
 
 - .NET 10 SDK を使う。パッケージの版は `Directory.Packages.props` に集める。

@@ -27,8 +27,14 @@ public class DocsSiteTests
     }
 
     [Fact]
-    public void LinksToTheOnDemandPageAtItsDeclaredRoute()
-        => Assert.Equal([DocsSite.OnDemandDemoPath], new DocsSite(Data).Routes.Select(route => route.ToWildcard()));
+    public void LinksToTheDemoPagesAtTheirDeclaredRoutes()
+    {
+        var site = new DocsSite(Data);
+
+        Assert.Equal([DocsSite.OnDemandDemoPath, DocsSite.FormDemoPath], site.Routes.Select(route => route.ToWildcard()));
+        Assert.Equal([DocsSite.FormDemoPath], site.FormRoutes.Select(route => route.ToWildcard()));
+        Assert.Contains(Data.Navigation, entry => entry.Path == DocsSite.FormDemoPath);
+    }
 
     [Fact]
     public void HasNoOnDemandPageAtOtherPaths()

@@ -1,26 +1,41 @@
 import { createRenderer, formatTime, RenderStatus } from "./renderer.js";
 import { createRouteMatcher } from "./routes.js";
+import { MAX_HOST_CALLS, performHostCall, readFormFields } from "./forms.js";
 
 const CACHE_STATE_HEADER = "x-swibo-ssg-cache";
 const RENDERED_AT_HEADER = "x-swibo-ssg-rendered-at";
 const DEFAULT_FRESH_SECONDS = 60;
 const STORED_SECONDS = 30 * 24 * 60 * 60;
 const DEFAULT_NOT_FOUND_PAGE_PATH = "/404";
+const DEFAULT_MAX_FORM_BYTES = 64 * 1024;
+const NOTES_CACHE_NAME = "swibo-ssg-notes";
+const NOTES_ORIGIN = "https://notes.swibo-ssg.invalid/";
 
 /**
- * Builds the Worker of a site that renders some of its pages on demand: the object a Worker script exports as its default.
+ * Builds the Worker of a site that renders some of its pages on demand and accepts its forms: the object a Worker script exports as its default.
  * Call it at the top level of the script, so that the rendering module starts while the Worker starts.
  *
  * @param {object} options
  * @param {WebAssembly.Module} options.module The rendering module, as the script imports it.
  * @param {Uint8Array} options.siteData The site data file written at build time.
  * @param {string[]} options.routes The on-demand routes written at build time, in wildcard form.
+ * @param {string[]} [options.formRoutes] The form routes written at build time, in wildcard form.
+ * @param {number} [options.maxFormBytes] The largest form body that is accepted.
  * @param {string} [options.warmUpPath] An on-demand path that is rendered once while the Worker starts.
  * @param {string} [options.notFoundPagePath] The static page served with status 404.
  * @returns {{ fetch: (request: Request, env: { ASSETS: { fetch: typeof fetch }, SWIBO_SSG_FRESH_SECONDS?: string }, ctx: { waitUntil: (promise: Promise<unknown>) => void }) => Promise<Response> }}
  */
-export function createOnDemandWorker({ module, siteData, routes, warmUpPath, notFoundPagePath = DEFAULT_NOT_FOUND_PAGE_PATH }) {
+export function createOnDemandWorker({
+  module,
+  siteData,
+  routes,
+  formRoutes = [],
+  maxFormBytes = DEFAULT_MAX_FORM_BYTES,
+  warmUpPath,
+  notFoundPagePath = DEFAULT_NOT_FOUND_PAGE_PATH,
+}) {
   const isOnDemandRoute = createRouteMatcher(routes);
+  const isFormRoute = createRouteMatcher(formRoutes);
 
   // Created while the Worker starts, so that no request pays for starting the .NET runtime.
   // The first render is several times slower than later ones, so one render is done here as well.
@@ -45,15 +60,24 @@ export function createOnDemandWorker({ module, siteData, routes, warmUpPath, not
   }
 
   /**
-   * Renders one page. A trap leaves the instance unusable, so the next call starts a new one.
+   * Renders one page.
    *
    * @param {string} path
    * @param {Date} now
    */
   function render(path, now) {
+    return callModule((started) => started.render(path, now));
+  }
+
+  /**
+   * Runs one call into the module. A trap leaves the instance unusable, so the next call starts a new one.
+   *
+   * @param {(started: ReturnType<typeof createRenderer>) => { status: number, body: Uint8Array }} entry
+   */
+  function callModule(entry) {
     try {
       renderer ??= startRenderer();
-      return renderer.render(path, now);
+      return entry(renderer);
     } catch (error) {
       renderer = null;
       return { status: RenderStatus.failed, body: new TextEncoder().encode(String(error)) };
@@ -77,21 +101,73 @@ export function createOnDemandWorker({ module, siteData, routes, warmUpPath, not
   }
 
   /**
-   * Handles the requests that matched no static file: serves the page from the cache or renders it.
+   * Answers a form submission: the module decides, and the host calls it asks for are performed here, one at a time.
+   * The module is called again with the results so far after each one, so nothing is kept in it between the calls.
    */
-  async function handle(request, env, ctx) {
-    if (request.method !== "GET" && request.method !== "HEAD") {
-      return new Response("Method Not Allowed\n", { status: 405, headers: { allow: "GET, HEAD" } });
+  async function submitForm(request, env, url, path) {
+    // A page of another site must not be able to submit a form here with the visitor's browser.
+    const origin = request.headers.get("origin");
+    if (origin !== null && origin !== url.origin) {
+      return refusalResponse(403);
     }
 
+    const form = await readFormFields(request, maxFormBytes);
+    if (form.refusal !== undefined) {
+      return refusalResponse(form.refusal);
+    }
+
+    const host = {
+      variables: env,
+      clientAddress: request.headers.get("cf-connecting-ip") ?? "",
+      fetch: (resource, init) => fetch(resource, init),
+      notes: await openNotes(),
+    };
+    const submission = { path, now: formatTime(new Date()), fields: form.fields, results: [] };
+    for (;;) {
+      const answer = callModule((started) => started.submit(submission));
+      switch (answer.status) {
+        case RenderStatus.rendered:
+          return new Response(answer.body, {
+            headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+          });
+        case RenderStatus.noSuchPage:
+          return notFoundResponse(request, env, notFoundPagePath);
+        case RenderStatus.hostCallWanted:
+          if (submission.results.length >= MAX_HOST_CALLS) {
+            return failureResponse(new TextEncoder().encode(`The form at ${path} asked for more than ${MAX_HOST_CALLS} host calls.`));
+          }
+          submission.results.push(await performHostCall(JSON.parse(new TextDecoder().decode(answer.body)), host));
+          break;
+        default:
+          return failureResponse(answer.body);
+      }
+    }
+  }
+
+  /**
+   * Handles the requests that matched no static file: serves the page from the cache or renders it, or answers a form.
+   */
+  async function handle(request, env, ctx) {
     const url = new URL(request.url);
     const path = decodePath(url.pathname);
+
+    if (request.method === "POST" && path !== null && isFormRoute(path)) {
+      return submitForm(request, env, url, path);
+    }
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      const allowed = path !== null && isFormRoute(path) ? "GET, HEAD, POST" : "GET, HEAD";
+      return new Response("Method Not Allowed\n", { status: 405, headers: { allow: allowed } });
+    }
     if (path === null) {
       return notFoundResponse(request, env, notFoundPagePath);
     }
 
     // Only declared routes reach the cache and the rendering module; everything else is answered from the path alone.
     if (!isOnDemandRoute(path)) {
+      // The page of a form can be a static file, which the platform did not serve because the form's path comes here first.
+      if (isFormRoute(path)) {
+        return env.ASSETS.fetch(request);
+      }
       return !path.endsWith("/") && isOnDemandRoute(path + "/")
         ? new Response(null, { status: 307, headers: { location: url.pathname + "/" + url.search } })
         : notFoundResponse(request, env, notFoundPagePath);
@@ -158,6 +234,27 @@ async function notFoundResponse(request, env, notFoundPagePath) {
     status: 404,
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
   });
+}
+
+function refusalResponse(status) {
+  return new Response(null, { status, headers: { "cache-control": "no-store" } });
+}
+
+/**
+ * The notes that forms leave for later submissions, kept in the platform's cache.
+ * The cache is local to one location of the platform and may drop entries early, which is all a note promises.
+ */
+async function openNotes() {
+  const cache = await caches.open(NOTES_CACHE_NAME);
+  const keyOf = (key) => new Request(NOTES_ORIGIN + encodeURIComponent(key));
+  return {
+    recall: async (key) => {
+      const stored = await cache.match(keyOf(key));
+      return stored ? await stored.text() : null;
+    },
+    remember: (key, note, seconds) =>
+      cache.put(keyOf(key), new Response(note, { headers: { "cache-control": `max-age=${seconds}` } })),
+  };
 }
 
 function failureResponse(message) {

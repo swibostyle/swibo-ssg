@@ -64,3 +64,5 @@ jobs:
         run: bash scripts/build-site.sh
       - name: Check edge output
         run: node scripts/check-edge-output.mjs
+      - name: Check forms
+        run: node scripts/check-forms.mjs

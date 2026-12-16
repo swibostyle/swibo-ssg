@@ -11,7 +11,7 @@
     "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/on-demand", "/on-demand/"]
+    "run_worker_first": ["/form", "/form/", "/on-demand", "/on-demand/"]
   },
   "routes": [
     { "pattern": "swibostyle-ssg.kyoki-railway.co.jp", "custom_domain": true },

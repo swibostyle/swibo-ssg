@@ -1,0 +1,159 @@
+#!/usr/bin/env node
+// Checks form handling end to end, without the platform: the Worker script and the WebAssembly module answer
+// submissions here in Node.js, with the platform's cache and the outside world replaced by stand-ins.
+// It also checks the central promise for forms: the module answers a submission with exactly the bytes
+// that the build program gives on regular .NET. Run scripts/build-site.sh first.
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { performHostCall, readFormFields } from "../site/worker/lib/forms.js";
+import { createOnDemandWorker } from "../site/worker/lib/on-demand.js";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const siteDataFile = join(root, "site/worker/site-data.json");
+const routes = JSON.parse(readFileSync(join(root, "site/worker/routes.json"), "utf8"));
+const origin = "https://docs.example";
+const formUrl = origin + "/form/";
+
+const failures = [];
+const check = (condition, message) => {
+  if (!condition) {
+    failures.push(message);
+  }
+};
+
+const notes = new Map();
+const cache = {
+  match: async (request) => (notes.has(request.url) ? new Response(notes.get(request.url)) : undefined),
+  put: async (request, response) => void notes.set(request.url, await response.text()),
+};
+globalThis.caches = { default: { match: async () => undefined, put: async () => {} }, open: async () => cache };
+
+const worker = createOnDemandWorker({
+  module: new WebAssembly.Module(readFileSync(join(root, "site/worker/swibo-ssg-docs-edge.wasm"))),
+  siteData: readFileSync(siteDataFile),
+  routes: routes.onDemand,
+  formRoutes: routes.forms,
+});
+const env = { ASSETS: { fetch: async () => new Response("not found page") } };
+const ctx = { waitUntil: () => {} };
+
+const post = (body, headers = {}) =>
+  worker.fetch(new Request(formUrl, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", ...headers },
+    body,
+  }), env, ctx);
+
+const empty = await post("name=");
+const emptyPage = await empty.text();
+check(empty.status === 200 && empty.headers.get("cache-control") === "no-store", "An invalid submission is answered with a page that is not stored.");
+check(emptyPage.includes('role="alert"') && notes.size === 0, "An invalid submission shows an error and asks for no host call.");
+
+const first = await (await post("name=%3Cb%3EAoi")).text();
+check(first.includes("こんにちは、&lt;b&gt;Aoi さん。") && first.includes("しばらく送信がありませんでした"), "The first accepted submission is greeted, with its input encoded.");
+check(notes.size === 1, "An accepted submission leaves one note.");
+const second = await (await post("name=Aoi")).text();
+check(second.includes("にも送信がありました"), "The next submission is told about the note.");
+
+check((await post("name=Aoi", { origin: "https://other.example" })).status === 403, "A submission from another origin is refused.");
+check((await post("name=Aoi", { origin })).status === 200, "A submission from the same origin is accepted.");
+check((await post("name=Aoi", { "content-type": "text/plain" })).status === 415, "A body that is not a form is refused.");
+check((await post("name=" + "a".repeat(70_000))).status === 413, "A form that is too large is refused.");
+check((await worker.fetch(new Request(origin + "/on-demand/", { method: "POST", body: "" }), env, ctx)).status === 405, "A path without a form does not accept a submission.");
+check((await worker.fetch(new Request(formUrl), env, ctx)).status === 200, "The page of the form is rendered on request.");
+
+const multipart = new FormData();
+multipart.set("name", "Aoi");
+multipart.set("file", new Blob(["x"]), "x.txt");
+const read = await readFormFields(new Request(formUrl, { method: "POST", body: multipart }), 65_536);
+check(JSON.stringify(read.fields) === '[["name","Aoi"]]', "Files are dropped from a multipart form.");
+
+const sent = [];
+const host = {
+  variables: { VERIFY_SECRET: "s3cret", HOOK_URL: "https://hook.example/in", EMPTY: "" },
+  clientAddress: "192.0.2.1",
+  fetch: async (url, init) => {
+    sent.push({ url, ...init });
+    return new Response("ok".repeat(40_000), { status: 202 });
+  },
+  notes: { recall: async () => null, remember: async () => { throw new Error("full"); } },
+};
+const literal = (text) => ({ literal: text });
+const posted = await performHostCall({
+  call: "postForm",
+  url: literal("https://verify.example/check"),
+  fields: [
+    { name: "secret", value: { variable: "VERIFY_SECRET" } },
+    { name: "token", value: literal("a&b") },
+    { name: "ip", value: { clientAddress: true } },
+  ],
+}, host);
+check(posted.outcome === "completed" && posted.status === 202 && posted.body.length === 65_536, "A request is sent and its response is reported, cut to the limit.");
+check(sent[0]?.body === "secret=s3cret&token=a%26b&ip=192.0.2.1" && sent[0].method === "POST", "Variables and the client address are filled in by the host.");
+const json = await performHostCall({ call: "postJson", url: { variable: "HOOK_URL" }, json: '{"a":1}' }, host);
+check(json.outcome === "completed" && sent[1]?.url === "https://hook.example/in" && sent[1].body === '{"a":1}', "A URL can come from a variable.");
+for (const name of ["MISSING", "EMPTY", "constructor"]) {
+  const result = await performHostCall({ call: "postJson", url: { variable: name }, json: "{}" }, host);
+  check(result.outcome === "unconfigured", `Nothing is sent when the variable ${name} is not configured.`);
+}
+check(sent.length === 2, "Calls with a missing variable send nothing.");
+check((await performHostCall({ call: "remember", key: "k", note: "n", seconds: 60 }, host)).outcome === "failed", "A note that cannot be kept is reported as a failure.");
+check((await performHostCall({ call: "recall", key: "k" }, host)).body === undefined, "A missing note has no body.");
+check((await performHostCall({ call: "postJson", url: literal("https://x.example/"), json: "{}" }, { ...host, fetch: async () => { throw new Error("down"); } })).outcome === "failed", "A request without a response is reported as a failure.");
+
+const submissions = [
+  { path: "/form/", now: "2026-01-02T03:04:05Z", fields: [["name", ""]], results: [] },
+  { path: "/form/", now: "2026-01-02T03:04:05Z", fields: [["name", "Aoi"]], results: [] },
+  { path: "/form/", now: "2026-01-02T03:04:05Z", fields: [["name", "Aoi"]], results: [{ outcome: "completed", body: "2026-01-02T03:00:00.0000000+00:00" }] },
+  { path: "/form/", now: "2026-01-02T03:04:05Z", fields: [["name", "Aoi"]], results: [{ outcome: "completed", body: "2026-01-02T03:00:00.0000000+00:00" }, { outcome: "failed" }] },
+  { path: "/no-such-form/", now: "2026-01-02T03:04:05Z", fields: [], results: [] },
+];
+const { createRenderer } = await import("../site/worker/lib/renderer.js");
+const renderer = createRenderer(new WebAssembly.Module(readFileSync(join(root, "site/worker/swibo-ssg-docs-edge.wasm"))), readFileSync(siteDataFile));
+const scratch = mkdtempSync(join(tmpdir(), "swibo-ssg-forms-"));
+const statuses = [];
+submissions.forEach((submission, index) => {
+  const edge = renderer.submit(submission);
+  const expected = submitWithBuildProgram(submission, join(scratch, `${index}.json`));
+  statuses.push(edge.status);
+  check(edge.status === expected.status && Buffer.compare(Buffer.from(edge.body), expected.body) === 0,
+    `Submission ${index} is answered differently by the module (status ${edge.status}, ${edge.body.length} bytes) and the build program (status ${expected.status}, ${expected.body.length} bytes).`);
+});
+check(JSON.stringify(statuses) === "[0,3,3,0,1]", `The submissions were answered with the statuses ${JSON.stringify(statuses)}.`);
+
+if (failures.length > 0) {
+  failures.forEach((failure) => console.error(failure));
+  process.exit(1);
+}
+
+console.log(`Forms: the Worker script answers submissions, and ${submissions.length} submissions are answered identically on both hosts.`);
+
+function submitWithBuildProgram(submission, file) {
+  writeFileSync(file, JSON.stringify(submission));
+  const args = ["run", "--project", join(root, "site/SwiboStyle.Ssg.Docs.Build"), "--configuration", "Release", "--no-build", "--", "submit", siteDataFile, file];
+  try {
+    return { status: 0, body: execFileSync(findDotnet(), args, { cwd: root, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "inherit"] }) };
+  } catch (error) {
+    if (typeof error.status !== "number") {
+      throw error;
+    }
+    return { status: error.status, body: error.stdout };
+  }
+}
+
+function findDotnet() {
+  const local = join(process.env.DOTNET_INSTALL_DIR ?? join(root, ".dotnet"), "dotnet");
+  try {
+    execFileSync("dotnet", ["--version"], { cwd: root, stdio: "ignore" });
+    return "dotnet";
+  } catch {
+    if (existsSync(local)) {
+      return local;
+    }
+
+    throw new Error("No .NET SDK for the solution was found on PATH or where scripts/build-site.sh installs it.");
+  }
+}

@@ -182,3 +182,26 @@ article blockquote {
 .rendered-at time {
   font-weight: 700;
 }
+
+.form-answer,
+.form-error {
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+
+.form-error {
+  font-weight: 700;
+}
+
+form label {
+  display: block;
+  margin-bottom: 0.3rem;
+}
+
+form input,
+form button {
+  padding: 0.4rem 0.7rem;
+  font: inherit;
+}

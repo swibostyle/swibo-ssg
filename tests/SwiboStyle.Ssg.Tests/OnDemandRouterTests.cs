@@ -83,7 +83,7 @@ public class OnDemandRouterTests
     {
         var router = new OnDemandRouter().Map("/news/{slug}/", _ => null).Map("/about/", _ => null);
 
-        Assert.Equal("""{"onDemand":["/about/","/news/*/"]}""", Encoding.UTF8.GetString(RouteManifest.ToJson(router.Routes)));
+        Assert.Equal("""{"onDemand":["/about/","/news/*/"],"forms":[]}""", Encoding.UTF8.GetString(RouteManifest.ToJson(router.Routes)));
     }
 
     [Fact]

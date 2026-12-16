@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Checks that the routes declared by the site and the routes the platform sends to the Worker are the same list.
+// Checks that the routes declared by the site (on-demand pages and forms) and the routes the platform sends to the Worker are the same list.
 // The platform reads its list from site/wrangler.jsonc, which is written by hand; this fails when it has drifted
 // from site/worker/routes.json, which the build program writes. Run scripts/build-site.sh first.
 // It also runs the route matching cases that the .NET tests run, so that the two matchers cannot disagree.
@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 import { createRouteMatcher, workerFirstPatterns } from "../site/worker/lib/routes.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const routes = JSON.parse(readFileSync(join(root, "site/worker/routes.json"), "utf8")).onDemand;
+const manifest = JSON.parse(readFileSync(join(root, "site/worker/routes.json"), "utf8"));
+const routes = [...manifest.onDemand, ...manifest.forms];
 const configured = JSON.parse(readFileSync(join(root, "site/wrangler.jsonc"), "utf8")).assets.run_worker_first ?? [];
 
 const failures = [];
