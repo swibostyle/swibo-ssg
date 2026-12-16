@@ -46,11 +46,35 @@ The edge host in `site/SwiboStyle.Ssg.Docs.Edge/` is not part of the solution. I
 | `docs/` | Documentation, written in Markdown (in Japanese) |
 | `site/` | The documentation site: layout components, a program that turns `docs/` into static files, and the edge host (a WebAssembly module and the Worker script that calls it) |
 
+## Defining a site
+
+A site is defined in one entry file: create a builder, register services, map the outputs, and generate.
+
+```csharp
+var builder = StaticSite.CreateBuilder();
+builder.Services.AddSingleton(new NoteLibrary("content/notes"));
+
+await using var site = builder.Build();
+site.MapPages("/", "Pages/");
+site.Map("/sitemap.xml", context => Sitemap.Create(context.Routes));
+site.MapFiles("/", "public");
+
+await site.GenerateAsync("dist");
+```
+
+- `MapPages` takes every component with a `@page` directive under `Pages/`. The path comes from the directive, and the build stops when a component is not where its route says: `Pages/Guide/GettingStarted.razor` has to be `@page "/guide/getting-started/"`.
+- A component whose route has parameters, such as `@page "/notes/{slug}/"`, implements `IStaticPaths` to list the values. The last segment may be a catch-all parameter, such as `@page "/{*path}"`.
+- `Map` writes what a function returns, as text or bytes. The function sees every route of the site, with the `[SiteMetadata]` of each page.
+- `MapFiles` copies a directory.
+- Two outputs with the same path stop the build, whatever their kinds.
+
+The reasons are in [docs/design/site-builder.md](docs/design/site-builder.md) (in Japanese).
+
 ## Package
 
 The rendering core is published as the NuGet package `SwiboStyle.Ssg` on GitHub Packages, at `https://nuget.pkg.github.com/swibostyle/index.json`. GitHub Packages asks for a token even to read a public package.
 
-A version is published by pushing a tag named `v` followed by the `Version` in `src/SwiboStyle.Ssg/SwiboStyle.Ssg.csproj`, such as `v0.1.0`. Versions below 1.0 may break compatibility at any time.
+A version is published by pushing a tag named `v` followed by the `Version` in `src/SwiboStyle.Ssg/SwiboStyle.Ssg.csproj`, such as `v0.2.0`. Versions below 1.0 may break compatibility at any time.
 
 ## The documentation site
 

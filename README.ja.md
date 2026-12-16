@@ -46,11 +46,35 @@ dotnet format SwiboStyle.Ssg.slnx --verify-no-changes
 | `docs/` | 文書（Markdown） |
 | `site/` | 文書のサイト。レイアウトのコンポーネント、`docs/` を静的なファイルにするプログラム、エッジ用のホスト（WebAssembly のモジュールと、それを呼ぶ Worker のスクリプト） |
 
+## サイトの定義
+
+サイトは、入口のファイルひとつで定義します。ビルダーを作り、サービスを登録し、出力を結び付け、書き出します。
+
+```csharp
+var builder = StaticSite.CreateBuilder();
+builder.Services.AddSingleton(new NoteLibrary("content/notes"));
+
+await using var site = builder.Build();
+site.MapPages("/", "Pages/");
+site.Map("/sitemap.xml", context => Sitemap.Create(context.Routes));
+site.MapFiles("/", "public");
+
+await site.GenerateAsync("dist");
+```
+
+- `MapPages` は、`Pages/` 以下にある、`@page` を持つコンポーネントをすべてページにします。パスは `@page` に書いたものです。置き場所とルートが合わないコンポーネントがあれば、ビルドを止めます。`Pages/Guide/GettingStarted.razor` は `@page "/guide/getting-started/"` でなければなりません。
+- ルートに変数があるコンポーネント（`@page "/notes/{slug}/"`）は、`IStaticPaths` を実装して、値の一覧を返します。最後の区切りには、残りをすべて受ける変数（`@page "/{*path}"`）を置けます。
+- `Map` は、関数が返した文字列かバイト列を書き出します。関数は、サイトのすべてのルートを、各ページの `[SiteMetadata]` とともに読めます。
+- `MapFiles` は、ディレクトリを写します。
+- 同じパスの出力が二つあれば、種類が違っていても、ビルドを止めます。
+
+理由は [docs/design/site-builder.md](docs/design/site-builder.md) にあります。
+
 ## パッケージ
 
 描画の中核は、NuGet パッケージ `SwiboStyle.Ssg` として GitHub Packages（`https://nuget.pkg.github.com/swibostyle/index.json`）で配っています。GitHub Packages は、公開のパッケージを読むときにもトークンを求めます。
 
-`v` に `src/SwiboStyle.Ssg/SwiboStyle.Ssg.csproj` の `Version` を続けた名前のタグ（例：`v0.1.0`）を push すると、その版が公開されます。1.0 より前の版は、いつでも互換性を壊すことがあります。
+`v` に `src/SwiboStyle.Ssg/SwiboStyle.Ssg.csproj` の `Version` を続けた名前のタグ（例：`v0.2.0`）を push すると、その版が公開されます。1.0 より前の版は、いつでも互換性を壊すことがあります。
 
 ## 文書のサイト
 

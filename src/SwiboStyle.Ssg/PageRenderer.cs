@@ -23,12 +23,21 @@ public sealed class PageRenderer : IAsyncDisposable
     /// <summary>Creates a renderer.</summary>
     /// <param name="configureServices">Registers services that the components inject.</param>
     public PageRenderer(Action<IServiceCollection>? configureServices = null)
+        : this(Configure(configureServices))
     {
-        var services = new ServiceCollection();
+    }
+
+    /// <summary>Creates a renderer from services that already include the ones added by <see cref="AddRenderingServices"/>.</summary>
+    internal PageRenderer(IServiceCollection services) => _services = services.BuildServiceProvider();
+
+    /// <summary>The services that the components inject.</summary>
+    internal IServiceProvider Services => _services;
+
+    /// <summary>Registers the services that rendering itself needs.</summary>
+    internal static void AddRenderingServices(IServiceCollection services)
+    {
         services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
         services.AddSingleton(HtmlEncoder.Create(UnicodeRanges.All));
-        configureServices?.Invoke(services);
-        _services = services.BuildServiceProvider();
     }
 
     /// <summary>Renders a page to an HTML document, after all asynchronous work in its components has finished.</summary>
@@ -51,4 +60,12 @@ public sealed class PageRenderer : IAsyncDisposable
 
     /// <inheritdoc />
     public ValueTask DisposeAsync() => _services.DisposeAsync();
+
+    private static ServiceCollection Configure(Action<IServiceCollection>? configureServices)
+    {
+        var services = new ServiceCollection();
+        AddRenderingServices(services);
+        configureServices?.Invoke(services);
+        return services;
+    }
 }

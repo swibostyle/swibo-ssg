@@ -20,11 +20,18 @@ public sealed class OnDemandRouter : IOnDemandSite
     /// <summary>Adds a route.</summary>
     /// <param name="pattern">The path pattern, such as <c>/news/{slug}/</c>.</param>
     /// <param name="handler">Builds the page, or returns <see langword="null"/> when the matched path has no page after all.</param>
-    /// <exception cref="ArgumentException">The pattern is invalid, or answers the same paths as a route added earlier.</exception>
+    /// <exception cref="ArgumentException">
+    /// The pattern is invalid, has a catch-all parameter, or answers the same paths as a route added earlier.
+    /// </exception>
     public OnDemandRouter Map(string pattern, Func<OnDemandContext, Page?> handler)
     {
         ArgumentNullException.ThrowIfNull(handler);
         var parsed = RoutePattern.Parse(pattern);
+        if (parsed.HasCatchAll)
+        {
+            throw new ArgumentException($"An on-demand route cannot have a catch-all parameter: '{pattern}'.", nameof(pattern));
+        }
+
         if (_routes.Any(route => route.Pattern.ToWildcard() == parsed.ToWildcard()))
         {
             throw new ArgumentException($"A route that answers the same paths as '{pattern}' is already mapped.", nameof(pattern));

@@ -59,15 +59,23 @@ public sealed class Page
             throw new ArgumentException($"{typeof(TComponent)} has more than one @page directive; create its pages by path.", nameof(TComponent));
         }
 
-        parameters ??= new Dictionary<string, object?>();
-        var template = templates[0];
+        return FromTemplate(typeof(TComponent), templates[0], parameters ?? new Dictionary<string, object?>());
+    }
+
+    /// <summary>Creates a page at the path that one route template of a component makes with the given parameters.</summary>
+    internal static Page FromTemplate(
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] Type component,
+        string template,
+        IReadOnlyDictionary<string, object?> parameters)
+    {
         var fileName = template[(template.LastIndexOf('/') + 1)..];
         var path = NamesFile(fileName)
             ? RoutePattern.Parse(template[..^fileName.Length]).Format(parameters) + fileName
             : RoutePattern.Parse(RoutePattern.DirectoryForm(template)).Format(parameters);
-        return new(SitePath.Parse(path), typeof(TComponent), parameters);
+        return new(SitePath.Parse(path), component, parameters);
     }
 
-    private static bool NamesFile(string lastSegment)
+    /// <summary>Whether the last segment of a route template is a file name: literal text with an extension.</summary>
+    internal static bool NamesFile(string lastSegment)
         => !lastSegment.Contains('{') && System.IO.Path.HasExtension(lastSegment);
 }
