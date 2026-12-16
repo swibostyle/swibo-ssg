@@ -32,25 +32,25 @@ Razor コンポーネントでページを描画する、静的サイトジェ�
 .NET 10 SDK が必要です。
 
 ```sh
-dotnet build  SwiboSsg.slnx
-dotnet test   SwiboSsg.slnx
-dotnet format SwiboSsg.slnx --verify-no-changes
+dotnet build  SwiboStyle.Ssg.slnx
+dotnet test   SwiboStyle.Ssg.slnx
+dotnet format SwiboStyle.Ssg.slnx --verify-no-changes
 ```
 
-`site/SwiboSsg.Docs.Edge/` のエッジ用のホストは、ソリューションに含めていません。ここだけが、プレビュー版の .NET SDK（そのディレクトリの `global.json` で固定）と WASI SDK を必要とします。どちらも、無ければ `scripts/build-site.sh` が入れます。
+`site/SwiboStyle.Ssg.Docs.Edge/` のエッジ用のホストは、ソリューションに含めていません。ここだけが、プレビュー版の .NET SDK（そのディレクトリの `global.json` で固定）と WASI SDK を必要とします。どちらも、無ければ `scripts/build-site.sh` が入れます。
 
 | ディレクトリ | 内容 |
 | --- | --- |
-| `src/SwiboSsg/` | 描画の中核 |
+| `src/SwiboStyle.Ssg/` | 描画の中核 |
 | `tests/` | 中核のテスト |
 | `docs/` | 文書（Markdown） |
 | `site/` | 文書のサイト。レイアウトのコンポーネント、`docs/` を静的なファイルにするプログラム、エッジ用のホスト（WebAssembly のモジュールと、それを呼ぶ Worker のスクリプト） |
 
 ## パッケージ
 
-描画の中核は、NuGet パッケージ `SwiboStyle.SwiboSsg` として GitHub Packages（`https://nuget.pkg.github.com/swibostyle/index.json`）で配っています。GitHub Packages は、公開のパッケージを読むときにもトークンを求めます。
+描画の中核は、NuGet パッケージ `SwiboStyle.Ssg` として GitHub Packages（`https://nuget.pkg.github.com/swibostyle/index.json`）で配っています。GitHub Packages は、公開のパッケージを読むときにもトークンを求めます。
 
-`v` に `src/SwiboSsg/SwiboSsg.csproj` の `Version` を続けた名前のタグ（例：`v0.1.0`）を push すると、その版が公開されます。1.0 より前の版は、いつでも互換性を壊すことがあります。
+`v` に `src/SwiboStyle.Ssg/SwiboStyle.Ssg.csproj` の `Version` を続けた名前のタグ（例：`v0.1.0`）を push すると、その版が公開されます。1.0 より前の版は、いつでも互換性を壊すことがあります。
 
 ## 文書のサイト
 

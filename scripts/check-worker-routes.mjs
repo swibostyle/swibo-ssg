@@ -19,7 +19,7 @@ if (JSON.stringify([...configured].sort()) !== JSON.stringify(expected)) {
   failures.push(`assets.run_worker_first in site/wrangler.jsonc must be ${JSON.stringify(expected)}, but is ${JSON.stringify(configured)}.`);
 }
 
-const matcherCases = JSON.parse(readFileSync(join(root, "tests/SwiboSsg.Tests/RouteMatchingCases.json"), "utf8"));
+const matcherCases = JSON.parse(readFileSync(join(root, "tests/SwiboStyle.Ssg.Tests/RouteMatchingCases.json"), "utf8"));
 for (const { wildcard, path, matches } of matcherCases) {
   if (createRouteMatcher([wildcard])(path) !== matches) {
     failures.push(`Route ${wildcard} should ${matches ? "" : "not "}match ${path}.`);
