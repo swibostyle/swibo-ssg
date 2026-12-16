@@ -14,6 +14,7 @@
     "run_worker_first": ["/on-demand", "/on-demand/"]
   },
   "routes": [
+    { "pattern": "swibostyle-ssg.kyoki-railway.co.jp", "custom_domain": true },
     { "pattern": "swibo-ssg.kyoki-railway.co.jp", "custom_domain": true }
   ],
   "observability": {

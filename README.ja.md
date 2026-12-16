@@ -1,4 +1,4 @@
-# swibo-ssg
+# swibostyle-ssg
 
 [English](README.md) | 日本語
 
@@ -94,7 +94,7 @@ NuGet パッケージを 2 つ、GitHub Packages（`https://nuget.pkg.github.com
 
 ## 文書のサイト
 
-<https://swibo-ssg.kyoki-railway.co.jp/> は、`docs/` をこのプロジェクト自身で生成したものです。
+<https://swibostyle-ssg.kyoki-railway.co.jp/> は、`docs/` をこのプロジェクト自身で生成したものです。
 
 ```sh
 bash scripts/build-site.sh                                            # site/dist とエッジ用のモジュールを生成

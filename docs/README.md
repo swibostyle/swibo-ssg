@@ -13,7 +13,7 @@ Razor コンポーネントでページを描画する、静的サイトジェ�
 | 場所 | 何をするか | 状態 |
 | --- | --- | --- |
 | ビルド時（通常の .NET） | すべてのページを静的なファイルとして生成する | 動いている |
-| エッジ（WebAssembly） | 求められた 1 ページだけを生成する | [1 ページで試している](https://swibo-ssg.kyoki-railway.co.jp/on-demand/) |
+| エッジ（WebAssembly） | 求められた 1 ページだけを生成する | [1 ページで試している](https://swibostyle-ssg.kyoki-railway.co.jp/on-demand/) |
 
 ビルド時の生成と、エッジでの生成は、同じ入力から同じ出力を作ります。この一致が、このプロジェクトの中心の約束です。
 
@@ -28,4 +28,4 @@ Razor コンポーネントでページを描画する、静的サイトジェ�
 ## 文書
 
 - [設計記録](design/README.md)：設計判断と、その理由
-- [ソースコード](https://github.com/swibostyle/swibo-ssg)：ライセンス、作法、参考文献はリポジトリにあります
+- [ソースコード](https://github.com/swibostyle/swibostyle-ssg)：ライセンス、作法、参考文献はリポジトリにあります
