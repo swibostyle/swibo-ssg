@@ -42,9 +42,10 @@ The edge host in `site/SwiboStyle.Ssg.Docs.Edge/` is not part of the solution. I
 | Directory | Contents |
 | --- | --- |
 | `src/SwiboStyle.Ssg/` | The rendering core |
+| `src/SwiboStyle.Ssg.Cloudflare/` | What a site needs to be served by Cloudflare Workers: the redirect and header files, and the Worker scripts |
 | `tests/` | Tests for the core |
 | `docs/` | Documentation, written in Markdown (in Japanese) |
-| `site/` | The documentation site: layout components, a program that turns `docs/` into static files, and the edge host (a WebAssembly module and the Worker script that calls it) |
+| `site/` | The documentation site: layout components, a program that turns `docs/` into static files, and the edge host (a WebAssembly module and the entry of its Worker) |
 
 ## Defining a site
 
@@ -70,11 +71,26 @@ await site.GenerateAsync("dist");
 
 The reasons are in [docs/design/site-builder.md](docs/design/site-builder.md) (in Japanese).
 
+## Serving from Cloudflare Workers
+
+Nothing in the core knows where a site is served. What only Cloudflare Workers reads is in a second package, `SwiboStyle.Ssg.Cloudflare`.
+
+```csharp
+site.MapCloudflareRedirects([new("/old/", "/new/")]);
+site.MapCloudflareHeaders([new("/images/*", "Cache-Control", "public, max-age=86400")]);
+```
+
+- Both files are checked before they are written, because the platform silently skips a line it cannot read.
+- Building a project that references the package copies the scripts of a Worker that renders pages on demand to `swibo-ssg-worker/` in the build output. The MSBuild property `SwiboSsgWorkerScriptsDirectory` chooses another directory. The Worker script of the site imports `on-demand.js` from there; `site/worker/index.js` is an example.
+- The WebAssembly module that such a Worker loads is built by each site, as `site/SwiboStyle.Ssg.Docs.Edge/` does.
+
+The reasons are in [docs/design/hosting.md](docs/design/hosting.md) (in Japanese).
+
 ## Package
 
-The rendering core is published as the NuGet package `SwiboStyle.Ssg` on GitHub Packages, at `https://nuget.pkg.github.com/swibostyle/index.json`. GitHub Packages asks for a token even to read a public package.
+Two NuGet packages are published on GitHub Packages, at `https://nuget.pkg.github.com/swibostyle/index.json`: `SwiboStyle.Ssg`, the rendering core, and `SwiboStyle.Ssg.Cloudflare`. They share one version. GitHub Packages asks for a token even to read a public package.
 
-A version is published by pushing a tag named `v` followed by the `Version` in `src/SwiboStyle.Ssg/SwiboStyle.Ssg.csproj`, such as `v0.2.0`. Versions below 1.0 may break compatibility at any time.
+A version is published by pushing a tag named `v` followed by the `Version` in `src/Directory.Build.props`, such as `v0.3.0`. Versions below 1.0 may break compatibility at any time.
 
 ## The documentation site
 

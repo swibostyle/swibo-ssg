@@ -9,6 +9,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/SwiboStyle.Ssg/SwiboStyle.Ssg.csproj" />
+    <ProjectReference Include="../../src/SwiboStyle.Ssg.Cloudflare/SwiboStyle.Ssg.Cloudflare.csproj" />
     <ProjectReference Include="../../site/SwiboStyle.Ssg.Docs/SwiboStyle.Ssg.Docs.csproj" />
   </ItemGroup>
   <ItemGroup>

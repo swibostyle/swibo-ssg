@@ -42,9 +42,10 @@ dotnet format SwiboStyle.Ssg.slnx --verify-no-changes
 | ディレクトリ | 内容 |
 | --- | --- |
 | `src/SwiboStyle.Ssg/` | 描画の中核 |
+| `src/SwiboStyle.Ssg.Cloudflare/` | Cloudflare Workers に載せるためのもの。転送とヘッダーのファイルの書き出しと、Worker のスクリプト |
 | `tests/` | 中核のテスト |
 | `docs/` | 文書（Markdown） |
-| `site/` | 文書のサイト。レイアウトのコンポーネント、`docs/` を静的なファイルにするプログラム、エッジ用のホスト（WebAssembly のモジュールと、それを呼ぶ Worker のスクリプト） |
+| `site/` | 文書のサイト。レイアウトのコンポーネント、`docs/` を静的なファイルにするプログラム、エッジ用のホスト（WebAssembly のモジュールと、その Worker の入口） |
 
 ## サイトの定義
 
@@ -70,11 +71,26 @@ await site.GenerateAsync("dist");
 
 理由は [docs/design/site-builder.md](docs/design/site-builder.md) にあります。
 
+## Cloudflare Workers で配る
+
+中核は、サイトがどこで配られるかを知りません。Cloudflare Workers だけが読むものは、2 つ目のパッケージ `SwiboStyle.Ssg.Cloudflare` にあります。
+
+```csharp
+site.MapCloudflareRedirects([new("/old/", "/new/")]);
+site.MapCloudflareHeaders([new("/images/*", "Cache-Control", "public, max-age=86400")]);
+```
+
+- どちらのファイルも、書き出す前に検査します。読めない行を、基盤が黙って読み飛ばすためです。
+- パッケージを参照したプロジェクトをビルドすると、求められたときに描画する Worker のスクリプトが、ビルドの成果物の `swibo-ssg-worker/` に複写されます。MSBuild のプロパティ `SwiboSsgWorkerScriptsDirectory` で、別のディレクトリにできます。サイトの Worker のスクリプトは、そこから `on-demand.js` を読み込みます。`site/worker/index.js` がその例です。
+- その Worker が読み込む WebAssembly のモジュールは、サイトごとに作ります。`site/SwiboStyle.Ssg.Docs.Edge/` がその例です。
+
+理由は [docs/design/hosting.md](docs/design/hosting.md) に書いています。
+
 ## パッケージ
 
-描画の中核は、NuGet パッケージ `SwiboStyle.Ssg` として GitHub Packages（`https://nuget.pkg.github.com/swibostyle/index.json`）で配っています。GitHub Packages は、公開のパッケージを読むときにもトークンを求めます。
+NuGet パッケージを 2 つ、GitHub Packages（`https://nuget.pkg.github.com/swibostyle/index.json`）で配っています。描画の中核の `SwiboStyle.Ssg` と、`SwiboStyle.Ssg.Cloudflare` です。版は共通です。GitHub Packages は、公開のパッケージを読むときにもトークンを求めます。
 
-`v` に `src/SwiboStyle.Ssg/SwiboStyle.Ssg.csproj` の `Version` を続けた名前のタグ（例：`v0.2.0`）を push すると、その版が公開されます。1.0 より前の版は、いつでも互換性を壊すことがあります。
+`v` に `src/Directory.Build.props` の `Version` を続けた名前のタグ（例：`v0.3.0`）を push すると、その版が公開されます。1.0 より前の版は、いつでも互換性を壊すことがあります。
 
 ## 文書のサイト
 
