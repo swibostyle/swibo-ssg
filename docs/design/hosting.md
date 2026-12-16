@@ -42,7 +42,7 @@ site.MapCloudflareHeaders([new("/images/*", "Cache-Control", "public, max-age=86
 - 転送の状態コードが、基盤の受け付けるものである
 - 1 行の長さと、行や決まりの数が、基盤の上限に収まる
 
-上限の値は基盤の文書から取った（[参考文献](https://github.com/swibostyle/swibo-ssg/blob/main/REFERENCES.md)）。
+上限の値は基盤の文書から取り、読んだ文書をリポジトリの参考文献（`REFERENCES.md`）に記録している。
 基盤が上限を変えたら、ここも直す。
 
 ### 中立な型を、まだ作らない
