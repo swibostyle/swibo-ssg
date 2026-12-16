@@ -272,9 +272,10 @@ function refusalResponse(status) {
  * The notes that forms leave for later submissions, kept in the platform's cache.
  * The cache is local to one location of the platform and may drop entries early, which is all a note promises.
  */
-async function openNotes() {
+export async function openNotes() {
   const cache = await caches.open(NOTES_CACHE_NAME);
-  const keyOf = (key) => new Request(NOTES_ORIGIN + encodeURIComponent(key));
+  // The key goes into the query, not the path: URL parsing would fold the keys "." and ".." into the same path.
+  const keyOf = (key) => new Request(NOTES_ORIGIN + "?key=" + encodeURIComponent(key));
   return {
     recall: async (key) => {
       const stored = await cache.match(keyOf(key));

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { answerResponse, performHostCall, readFormFields } from "../site/worker/lib/forms.js";
-import { createOnDemandWorker } from "../site/worker/lib/on-demand.js";
+import { createOnDemandWorker, openNotes } from "../site/worker/lib/on-demand.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const siteDataFile = join(root, "site/worker/site-data.json");
@@ -123,6 +123,14 @@ check(cut.body.length === 65_536 && pulled <= 5, "A response without an end is r
 check((await performHostCall({ call: "remember", key: "k", note: "n", seconds: 60 }, host)).outcome === "failed", "A note that cannot be kept is reported as a failure.");
 check((await performHostCall({ call: "recall", key: "k" }, host)).body === undefined, "A missing note has no body.");
 check((await performHostCall({ call: "postJson", url: literal("https://x.example/"), json: "{}" }, { ...host, fetch: async () => { throw new Error("down"); } })).outcome === "failed", "A request without a response is reported as a failure.");
+
+const noteUrls = new Set();
+globalThis.caches.open = async () => ({ match: async (request) => void noteUrls.add(request.url), put: async () => {} });
+for (const key of [".", "..", "a/b", "a%2Fb", "a b", ""]) {
+  await performHostCall({ call: "recall", key }, { notes: await openNotes() });
+}
+check(noteUrls.size === 6, `Different note keys are kept apart: ${[...noteUrls].join(" ")}`);
+globalThis.caches.open = async () => cache;
 
 const redirect = answerResponse({ status: 302, location: "/form/" });
 check(redirect.status === 302 && redirect.headers.get("location") === "/form/" && redirect.headers.get("cache-control") === "no-store", "An answer can send the browser elsewhere, and is not stored.");
