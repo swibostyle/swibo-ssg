@@ -6,7 +6,7 @@
   </PropertyGroup>
   <PropertyGroup>
     <PackageId>SwiboStyle.Ssg</PackageId>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Authors>swibostyle contributors</Authors>
     <Description>A static site generator that renders pages with Razor components. Experimental and unsupported.</Description>
     <PackageTags>static-site-generator;razor;blazor;markdown</PackageTags>

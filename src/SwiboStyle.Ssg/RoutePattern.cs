@@ -3,32 +3,39 @@ using Microsoft.AspNetCore.Components;
 namespace SwiboStyle.Ssg;
 
 /// <summary>
-/// The shape of the paths that one on-demand route answers, such as <c>/news/{slug}/</c>.
+/// The shape of the paths that one route answers, such as <c>/news/{slug}/</c>.
 /// </summary>
 /// <remarks>
 /// A pattern is a directory-style path. Each segment is either literal text or a parameter in braces,
 /// and a parameter matches exactly one non-empty segment other than <c>.</c> and <c>..</c>.
+/// The last segment may be a catch-all parameter, such as <c>{*path}</c>, which matches one or more such segments.
 /// </remarks>
 public sealed class RoutePattern
 {
     private const string WildcardSegment = "*";
+    private const string CatchAllPrefix = "{*";
 
     private readonly string?[] _literals;
     private readonly string?[] _parameters;
 
-    private RoutePattern(string template, string?[] literals, string?[] parameters)
+    private RoutePattern(string template, string?[] literals, string?[] parameters, bool hasCatchAll)
     {
         Template = template;
         _literals = literals;
         _parameters = parameters;
+        HasCatchAll = hasCatchAll;
     }
 
     /// <summary>The pattern as it was written.</summary>
     public string Template { get; }
 
+    /// <summary>Whether the last segment is a catch-all parameter, which matches one or more segments.</summary>
+    public bool HasCatchAll { get; }
+
     /// <summary>Parses a pattern.</summary>
     /// <exception cref="ArgumentException">
-    /// The pattern is not a directory-style site path, a parameter is malformed, or a parameter name is used twice.
+    /// The pattern is not a directory-style site path, a parameter is malformed, a parameter name is used twice,
+    /// or a catch-all parameter is not the last segment.
     /// </exception>
     public static RoutePattern Parse(string template)
     {
@@ -41,12 +48,20 @@ public sealed class RoutePattern
         var segments = template.Split('/')[1..^1];
         var literals = new string?[segments.Length];
         var parameters = new string?[segments.Length];
+        var hasCatchAll = false;
         for (var i = 0; i < segments.Length; i++)
         {
             var segment = segments[i];
             if (segment.StartsWith('{') && segment.EndsWith('}'))
             {
-                var name = segment[1..^1];
+                var isCatchAll = segment.StartsWith(CatchAllPrefix, StringComparison.Ordinal);
+                var name = segment[(isCatchAll ? CatchAllPrefix.Length : 1)..^1];
+                if (isCatchAll && i != segments.Length - 1)
+                {
+                    throw new ArgumentException($"A catch-all route parameter must be the last segment: '{template}'.", nameof(template));
+                }
+
+                hasCatchAll = isCatchAll;
                 if (name.Length == 0 || !name.All(char.IsAsciiLetterOrDigit) || parameters.Contains(name))
                 {
                     throw new ArgumentException($"A route parameter needs a unique name of ASCII letters and digits: '{template}'.", nameof(template));
@@ -71,7 +86,7 @@ public sealed class RoutePattern
 
         // Checks the literal parts with the same rules as any other site path.
         SitePath.Parse("/" + string.Concat(literals.Select(literal => (literal ?? "parameter") + "/")));
-        return new RoutePattern(template, literals, parameters);
+        return new RoutePattern(template, literals, parameters, hasCatchAll);
     }
 
     /// <summary>The route templates that a component declares with <c>@page</c> directives, as they were written.</summary>
@@ -92,15 +107,17 @@ public sealed class RoutePattern
     internal static string DirectoryForm(string template) => template.EndsWith('/') ? template : template + "/";
 
     /// <summary>Builds the path that the pattern answers for the given parameter values. Names are compared without regard to case.</summary>
+    /// <remarks>The value of a catch-all parameter is one or more segments joined by <c>/</c>, such as <c>guide/start</c>.</remarks>
     /// <exception cref="ArgumentException">
-    /// A parameter has no value, or its value is not a string that the pattern would match as one segment.
+    /// A parameter has no value, or its value is not a string that the pattern would match:
+    /// one segment, or for a catch-all parameter, one or more segments joined by <c>/</c>.
     /// </exception>
     public string Format(IReadOnlyDictionary<string, object?> values)
     {
         ArgumentNullException.ThrowIfNull(values);
         var segments = _literals.Select((literal, index) => literal ?? ValueOf(_parameters[index]!));
         var path = "/" + string.Concat(segments.Select(segment => segment + "/"));
-        return TryMatch(path, out _)
+        return TryMatch(path, out var matched) && matched.All(value => value.Value == ValueOf(value.Key))
             ? path
             : throw new ArgumentException($"The values for the route '{Template}' do not make a path that it answers: '{path}'.", nameof(values));
 
@@ -112,6 +129,7 @@ public sealed class RoutePattern
 
     /// <summary>
     /// Matches a path against the pattern and extracts the parameter values.
+    /// The value of a catch-all parameter is the segments it matched, joined by <c>/</c>.
     /// A path with a name that is never served (see <see cref="RefusedPaths"/>) matches no pattern.
     /// </summary>
     public bool TryMatch(string path, out IReadOnlyDictionary<string, string> values)
@@ -124,22 +142,22 @@ public sealed class RoutePattern
         }
 
         var segments = path.Split('/')[1..^1];
-        if (segments.Length != _literals.Length)
+        if (HasCatchAll ? segments.Length < _literals.Length : segments.Length != _literals.Length)
+        {
+            return false;
+        }
+
+        if (segments.Any(segment => segment is "" or "." or ".."))
         {
             return false;
         }
 
         var matched = new Dictionary<string, string>();
-        for (var i = 0; i < segments.Length; i++)
+        for (var i = 0; i < _literals.Length; i++)
         {
             if (_parameters[i] is { } name)
             {
-                if (segments[i] is "" or "." or "..")
-                {
-                    return false;
-                }
-
-                matched[name] = segments[i];
+                matched[name] = HasCatchAll && i == _literals.Length - 1 ? string.Join('/', segments[i..]) : segments[i];
             }
             else if (!string.Equals(segments[i], _literals[i], StringComparison.Ordinal))
             {
@@ -155,8 +173,11 @@ public sealed class RoutePattern
     /// The pattern with every parameter replaced by <c>*</c>, such as <c>/news/*/</c>.
     /// Two patterns with the same wildcard form answer the same paths. Hosts use this form to match paths without the site's code.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The pattern has a catch-all parameter, which the wildcard form cannot express.</exception>
     public string ToWildcard()
-        => "/" + string.Concat(_literals.Select(literal => (literal ?? WildcardSegment) + "/"));
+        => HasCatchAll
+            ? throw new InvalidOperationException($"The route '{Template}' has a catch-all parameter, which has no wildcard form.")
+            : "/" + string.Concat(_literals.Select(literal => (literal ?? WildcardSegment) + "/"));
 
     /// <inheritdoc />
     public override string ToString() => Template;

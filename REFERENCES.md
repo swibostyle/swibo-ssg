@@ -32,6 +32,7 @@ Anyone working on this project may read these.
 | [Cloudflare Workers: HTML handling](https://developers.cloudflare.com/workers/static-assets/routing/advanced/html-handling/) | 2026-12-14 | How static assets redirect between paths with and without a trailing slash, so that on-demand pages behave the same. |
 | [Cloudflare Workers: Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) | 2026-12-14 | Which response headers decide how long an entry is stored, and that only GET requests can be cache keys. |
 | [Wrangler: bundling](https://developers.cloudflare.com/workers/wrangler/bundling/) and [configuration](https://developers.cloudflare.com/workers/wrangler/configuration/) | 2026-12-14 | How non-JavaScript files become modules of the Worker, and how a rule changes the type a file is imported as. |
+| [ASP.NET Core Blazor routing](https://learn.microsoft.com/en-us/aspnet/core/blazor/fundamentals/routing?view=aspnetcore-10.0) (Microsoft Learn) | 2026-12-16 | The router finds routable components only by the attribute that `@page` produces; a component may declare several routes; a catch-all parameter comes last and captures the remaining segments as one string; parameter names are matched without regard to case. |
 
 ## Other implementations
 
@@ -40,3 +41,4 @@ Only the design side may read the source of these.
 | Project | Read at | License | What was learned |
 | --- | --- | --- | --- |
 | [SharpFlare](https://github.com/sebastienros/SharpFlare) | commit `243e8bf`, 2026-12-14 | MIT | That a Native AOT WebAssembly module built as a WASI reactor can run inside a Worker, which build properties that takes, and which WASI imports the .NET runtime asks for at startup. |
+| [swibostyle-cli](https://github.com/swibostyle/swibostyle-cli) (`docs/SSG.md` only, no source) | commit `2d57e72`, 2026-12-16 | MIT | Which outputs of a generator are not pages, and that a function producing such an output needs to see the list of all routes. |
