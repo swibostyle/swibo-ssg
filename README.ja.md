@@ -81,8 +81,10 @@ site.MapCloudflareHeaders([new("/images/*", "Cache-Control", "public, max-age=86
 ```
 
 - どちらのファイルも、書き出す前に検査します。読めない行を、基盤が黙って読み飛ばすためです。
-- パッケージを参照したプロジェクトをビルドすると、求められたときに描画する Worker のスクリプトが、ビルドの成果物の `swibo-ssg-worker/` に複写されます。MSBuild のプロパティ `SwiboSsgWorkerScriptsDirectory` で、別のディレクトリにできます。サイトの Worker のスクリプトは、そこから `on-demand.js` を読み込みます。`site/worker/index.js` がその例です。
+- パッケージを参照したプロジェクトをビルドすると、求められたときに描画する Worker のスクリプトが、ビルドの成果物の `swibo-ssg-worker/` に複写されます。MSBuild のプロパティ `SwiboSsgWorkerScriptsDirectory` で、別のディレクトリにできます。入口を自分で書くサイトの Worker のスクリプトは、そこから `on-demand.js` を読み込みます。
 - その Worker が読み込む WebAssembly のモジュールは、サイトごとに作ります。`SsgApp` を使って 1 つの `Program.cs` で記述したサイトでは、`dotnet publish` が作ります。パッケージが、モジュールのプロジェクトをビルドの成果物の側に作り、プレビュー版の SDK でビルドします。`site/` がその例で、理由は [docs/design/single-project.md](docs/design/single-project.md) に書いています。
+- 処理は、クラスにも書けます。クラスに `[Route("/contact/")]` を付け、メソッドの名前は Razor Pages と同じ（`OnGet`・`OnPostAsync`）にして、`site.OnDemand.MapHandler<ContactHandler>()` で登録します。`form.Bind<ContactInput>()` は、フォームを型に読み込み、プロパティに付けた `System.ComponentModel.DataAnnotations` の属性で検証します。
+- こうしたサイトでは、Worker の入口のスクリプト（`worker/index.js`）もビルドが書き、スクリプトを隣に複写します。サイトは JavaScript を書きません。`SwiboSsgWriteWorkerEntry=false` で止められます。
 - 求められたときに描くページのコンポーネントは、`HostCalls` を注入し、`OnParametersSetAsync` や `OnInitializedAsync` で `await` して、描く前にホストからデータを得られます。
 - 同じ Worker が、サイトが `OnDemandRouter.MapPost` で宣言したフォームを受け付けます。答えを決めるのは、モジュールの中の C# で、ASP.NET Core の Minimal API と同じ書き方をします。外への送信は Worker に頼んで `await` し、秘密は名前で指すだけで、値を読みません。理由は [docs/design/forms.md](docs/design/forms.md) に書いています。
 - ページは、描く前にホストを待てます（`MapGet`）。関数は、D1 のデータベースへの問い合わせ、外への要求、Workers AI のモデル、R2 への書き込みを、バインディングの名前で指して `await` します。`JsonBody` を引数に取る `MapPost` の関数は JSON を受け、`HostCalls.MatchesAsync` は要求のトークンと秘密の見比べを Worker に頼みます。`MapTask` で宣言した仕事は、関数が `StartTaskAsync` で始め、応答の後で動きます。

@@ -8,7 +8,9 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <DefaultItemExcludes>$(DefaultItemExcludes);dist/**;worker/**</DefaultItemExcludes>
     <SwiboSsgModuleName>swibo-ssg-docs-edge</SwiboSsgModuleName>
-    <SwiboSsgWorkerScriptsDirectory>$(MSBuildProjectDirectory)/worker/lib/</SwiboSsgWorkerScriptsDirectory>
+    <SwiboSsgWarmUpFormPath>/form/</SwiboSsgWarmUpFormPath>
+    <!-- The scripts are copied next to the generated Worker entry; a second copy in the build output is not needed. -->
+    <SwiboSsgCopyWorkerScripts>false</SwiboSsgCopyWorkerScripts>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../src/SwiboStyle.Ssg/SwiboStyle.Ssg.csproj" />

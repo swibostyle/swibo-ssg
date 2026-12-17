@@ -10,7 +10,7 @@ site.Data<SiteData>();
 site.OnDemand
     .MapPage<OnDemand>(context => new Dictionary<string, object?> { ["RenderedAt"] = context.Request.Now })
     .MapPage<Form>()
-    .MapPost(Form.PagePath, FormHandler.AnswerAsync);
+    .MapHandler<FormHandler>();
 
 if (SsgApp.IsBuild)
 {

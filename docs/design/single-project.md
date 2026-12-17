@@ -20,7 +20,7 @@ var shelf = site.Data<Shelf>();
 
 site.OnDemand
     .MapPage<BookPage>()
-    .MapPost("/contact/", ContactHandler.AnswerAsync);
+    .MapHandler<ContactHandler>();
 
 if (SsgApp.IsBuild)
 {
@@ -168,6 +168,63 @@ public sealed record Shelf(IReadOnlyList<string> Titles) : IBuildData<Shelf>
 
 `HostCalls` の補助のメソッドも、呼び出し元のコンテキストから出ないようにした。出ると、同じ理由で続きが失われる。
 
+## 処理のクラスと、入力の型
+
+送信に答える処理は、クラスに書ける。ASP.NET Core で書き慣れた形に寄せてある。
+
+```csharp
+[Route("/contact/")]
+public sealed class ContactHandler
+{
+    public async Task<IResult> OnPostAsync(FormFields form, HostCalls host)
+    {
+        var input = form.Bind<ContactInput>();
+        if (!input.IsValid)
+        {
+            return Results.Page(Page.Create<Contact>("/contact/", new() { ["Input"] = input }));
+        }
+
+        await host.PostJsonAsync(HostText.Secret("CONTACT_WEBHOOK_URL"), Message(input.Value));
+        return Results.Redirect("/contact/thanks/");
+    }
+}
+
+public sealed class ContactInput
+{
+    [Required(ErrorMessage = "お名前を入れてください。")]
+    [StringLength(40)]
+    public string Name { get; set; } = "";
+}
+```
+
+- ルートは、`[Route]` 属性で書く。`@page` が作るのと同じ属性である。ページのコンポーネントと処理のクラスが、同じ書き方でパスを持つ。
+- メソッドの名前は Razor Pages と同じにした。`OnGet`（`OnGetAsync`）がページの要求に、`OnPost`（`OnPostAsync`）が送信に答える。
+  `OnGet` を持たないクラスは、そのパスのページを、コンポーネントに任せる。
+- クラスのオブジェクトは、要求ごとに作る。引数の決まりは、関数で書くとき（`MapGet`・`MapPost`）と同じである。
+- `form.Bind<T>()` は、フォームを型に読み込み、プロパティに付けた検証の属性（`[Required]`・`[StringLength]`・`[Range]` など）で確かめる。
+  結果は、読み込んだ値と、プロパティごとの最初の誤りの文言である。文言は属性の `ErrorMessage` で決める。
+
+### 検証を、属性 1 つずつにした理由
+
+.NET の標準の検証（`Validator`）は、オブジェクトの型をリフレクションで調べる。
+モジュールは使わないコードを取り除いて作るので、その調べ方は警告になり、ビルドが止まる。
+
+そこで、型を引数に取る `Bind<T>()` に「公開のプロパティを残す」という注釈を付け、プロパティごとに属性を取り出して、値 1 つを渡して確かめる。
+この形なら、何が残るべきかをコンパイラが知っている。モジュールの中で動くことを、文書のサイトのフォームで確かめた。
+
+- 値 1 つでは決められない属性（2 つのプロパティを見比べる `[Compare]` など）は、使えない。使うと、その旨の誤りで止まる。処理の中で確かめる。
+- 型を引数に直接取る形（`OnPostAsync(ContactInput input)`）は、まだ無い。関数の引数の型には、上の注釈を付けられないためである。
+  ソースジェネレーターが読み込みのコードを書くようになれば、この形にできる。
+
+## Worker の入口
+
+配信先の Worker の入口のスクリプトは、`SwiboStyle.Ssg.Cloudflare` のビルドが書く。
+モジュール、サイトのデータ、ルートの一覧を、パッケージのスクリプトに渡すだけのもので、サイトごとに書き分けるところが無い。
+サイトの配信の設定は、`worker/index.js` を入口として指す。スクリプトも、同じ場所の `lib/` に置かれる。
+
+起動のときに 1 度答えておくパス（最初の要求を速くするため）は、MSBuild のプロパティで指す。
+入口を自分で書きたいサイトは、プロパティで生成を止められる。
+
 ## イベントと、画面の部品
 
 クリックなどのイベントを処理する仕組みは、持たない。描画は 1 度きりで、応答を返した後にコンポーネントは残らない。
@@ -178,14 +235,16 @@ public sealed record Shelf(IReadOnlyList<string> Titles) : IBuildData<Shelf>
 
 ## まだ無いもの
 
-- 属性による登録（処理のクラスに付けた属性から、`MapPost` などを組み立てる）と、ページごとの描き方の指定（`@rendermode`）。
-  どちらも、ソースジェネレーターが `Program.cs` の登録を代わりに書く形になる。
+- `Program.cs` に書かずに済む登録と、ページごとの描き方の指定（`@rendermode`）。
+  処理のクラスは `[Route]` で自分のパスを持つようになったが、`site.OnDemand.MapHandler<T>()` の 1 行はまだ要る。
+  これを無くすには、ソースジェネレーターが `Program.cs` の登録を代わりに書く形になる。
   いまは、`site.Static.MapPages` がディレクトリの中の `@page` を持つコンポーネントをすべて静的なページとして扱うので、
   求められたときに描くページは、別のディレクトリに置くか、1 つずつ登録する。
   型を走査する登録は、ビルド時の分岐の中にあれば、モジュールのビルドで取り除かれ、警告にならないことを確かめた。
   サイトのプロジェクトでトリミングの解析を有効にしたときに、解析が分岐を理解するかどうかは、確かめていない。
 - `Pages/` に置いた Markdown を、そのままページにすること。
-- Worker の入口のスクリプトと、配信の設定のファイルを、ビルドが書くこと。
+- 配信の設定のファイル（Wrangler のファイル）を、ビルドが書くこと。Worker の入口は書くようになった。
+- 入力の型を、処理の引数に直接取ること。
 - プレビュー版の SDK と WASI SDK を、ビルドが入れること。いまは、入っていることを前提にし、無ければ誤りで止まる。
 - Windows での確認。SDK の場所を取り消す命令は書き分けてあるが、動かしていない。
 

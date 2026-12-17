@@ -28,6 +28,37 @@ public sealed class FormFields
     /// <summary>Whether the form has a field with the given name.</summary>
     public bool Has(string name) => Find(name) is not null;
 
+    /// <summary>
+    /// Reads the form into an object, property by property, and validates it with the attributes of
+    /// <see cref="System.ComponentModel.DataAnnotations"/> on those properties, such as <c>[Required]</c> and <c>[StringLength]</c>.
+    /// </summary>
+    /// <typeparam name="T">A class with a public constructor without parameters. Each public settable property takes the field of the same name, compared without regard to case.</typeparam>
+    /// <returns>The object, and the first complaint for each property that could not be read or is not valid.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// A property has a type that a field does not bind to, or a validation attribute that needs the whole object.
+    /// </exception>
+    /// <remarks>
+    /// A property binds to string, int, long, decimal, double, bool, Guid or DateOnly, or the nullable form of one of them.
+    /// Text is taken as sent, without trimming. The message of a complaint comes from the attribute; set <c>ErrorMessage</c> to word it.
+    /// </remarks>
+    public FormModel<T> Bind<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(FormModelBinder.Members)] T>()
+        where T : class, new()
+        => FormModelBinder.Bind<T>(this);
+
+    /// <summary>The value of the first field named like a property, without regard to case: the field <c>name</c> is read into the property <c>Name</c>.</summary>
+    internal string? FindForProperty(string property)
+    {
+        foreach (var (fieldName, value) in _fields)
+        {
+            if (string.Equals(fieldName, property, StringComparison.OrdinalIgnoreCase))
+            {
+                return value;
+            }
+        }
+
+        return null;
+    }
+
     private string? Find(string name)
     {
         foreach (var (fieldName, value) in _fields)

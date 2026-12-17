@@ -27,8 +27,8 @@
       <p class="form-error" role="alert">@Error</p>
     }
     <form method="post" action="@PagePath">
-      <label for="name">呼び名（@FormHandler.NameLength 文字まで）</label>
-      <input id="name" name="name" type="text" required maxlength="@FormHandler.NameLength" value="@Name">
+      <label for="name">呼び名（@FormInput.NameLength 文字まで）</label>
+      <input id="name" name="name" type="text" required maxlength="@FormInput.NameLength" value="@Name">
       <button type="submit">送信する</button>
     </form>
     <h2>確かめ方</h2>
