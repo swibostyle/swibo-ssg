@@ -40,7 +40,8 @@ internal static class XhtmlDocument
     /// <param name="file">The file the site wrote the page to, for messages and for resolving references.</param>
     /// <param name="bookFile">The file of the page in the book.</param>
     /// <param name="bookFileFor">Gives the file in the book of a file written by the site, or <see langword="null"/> when the site has no such file.</param>
-    public static Converted Convert(string html, string file, string bookFile, Func<string, string?> bookFileFor)
+    /// <param name="textImages">Replaces runs of text with images, or <see langword="null"/> to leave the text as it is.</param>
+    public static Converted Convert(string html, string file, string bookFile, Func<string, string?> bookFileFor, TextImageSet? textImages = null)
     {
         var document = Parse(html, file);
         var root = document.Root!;
@@ -66,6 +67,8 @@ internal static class XhtmlDocument
                 element.Value = "";
             }
         }
+
+        textImages?.Replace(root, imageFile => EpubPaths.Relative(bookFile, imageFile));
 
         var properties = new List<string>();
         AddWhen(properties, "mathml", root.Descendants().Any(element => element.Name.Namespace == MathMl));

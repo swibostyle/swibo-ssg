@@ -166,6 +166,34 @@ public sealed class EpubWriterTests : IDisposable
         Assert.Equal("The book has no page.", pages.Message);
     }
 
+    [Fact]
+    public async Task ShowsTheRunsOfTextThatTheBookNamesAsImages()
+    {
+        await using var site = StaticSite.CreateBuilder().Build();
+        site.Map("/text/one/", _ => "<html><head><title>Stars *</title><style>p::before { content: \"*\"; }</style></head>"
+            + "<body><p>a*b<em>*</em></p><svg><text>*</text></svg></body></html>");
+        site.Map("/two/", _ => "<html><head><title>Two</title></head><body><p>+ and *</p></body></html>");
+
+        var files = await site.WriteEpubAsync(EpubFile, Book with { TextImages = new MarkImages(), TextImageDirectory = "/glyphs/" });
+
+        Assert.Equal(
+            ["mimetype", "META-INF/container.xml", "item/package.opf", "item/text/one.xhtml", "item/two.xhtml", "item/glyphs/002a.png", "item/glyphs/002b.png", "item/nav.xhtml"],
+            files);
+        using var archive = ZipFile.OpenRead(EpubFile);
+        var one = Read(archive, "item/text/one.xhtml");
+        Assert.Contains("<title>Stars *</title>", one, StringComparison.Ordinal);
+        Assert.Contains("content: \"*\"", one, StringComparison.Ordinal);
+        Assert.Contains(
+            "<p>a<img class=\"mark\" src=\"../glyphs/002a.png\" alt=\"*\" />b<em><img class=\"mark\" src=\"../glyphs/002a.png\" alt=\"*\" /></em></p>",
+            one,
+            StringComparison.Ordinal);
+        Assert.Contains("<text>*</text>", one, StringComparison.Ordinal);
+        Assert.Contains("<p><img class=\"mark\" src=\"glyphs/002b.png\" alt=\"+\" /> and <img class=\"mark\" src=\"glyphs/002a.png\" alt=\"*\" /></p>", Read(archive, "item/two.xhtml"), StringComparison.Ordinal);
+        Assert.Contains("href=\"glyphs/002a.png\" media-type=\"image/png\"", Read(archive, "item/package.opf"), StringComparison.Ordinal);
+        using var image = archive.GetEntry("item/glyphs/002a.png")!.Open();
+        Assert.Equal('*', image.ReadByte());
+    }
+
     private string EpubFile => Path.Combine(_directory, "book.epub");
 
     private static StaticSite SampleSite()
@@ -188,5 +216,14 @@ public sealed class EpubWriterTests : IDisposable
     {
         using var reader = new StreamReader(archive.GetEntry(name)!.Open(), Encoding.UTF8);
         return reader.ReadToEnd();
+    }
+
+    /// <summary>Shows every asterisk and plus sign as an image whose content is that character.</summary>
+    private sealed class MarkImages : ITextImages
+    {
+        public IReadOnlyList<TextImageRun> Find(string text)
+            => [.. Enumerable.Range(0, text.Length).Where(index => text[index] is '*' or '+').Select(index => new TextImageRun(index, 1))];
+
+        public TextImage Draw(string run) => new(Encoding.ASCII.GetBytes(run), "mark");
     }
 }
