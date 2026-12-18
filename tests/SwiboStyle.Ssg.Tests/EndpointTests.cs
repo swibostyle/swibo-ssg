@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using SwiboStyle.Ssg.Cloudflare;
 using SwiboStyle.Ssg.Forms;
 
@@ -305,6 +306,19 @@ public class EndpointTests
     }
 
     [Fact]
+    public async Task ReleasesWhatAPageHeldWhenItFailsToStart()
+    {
+        var released = new ReleasedCount();
+        await using var renderer = new PageRenderer(services => services.AddSingleton(released).AddScoped<ScopedProbe>());
+        var module = new OnDemandModule(new OnDemandRouter().MapPage<BrokenPage>(), renderer);
+
+        var failed = module.Render(Request(13, "/broken/"));
+
+        Assert.Equal(OnDemandStatus.Failed, failed.Status);
+        Assert.Equal(1, released.Value);
+    }
+
+    [Fact]
     public async Task RefusesToGiveAHostToAPageRenderedWithoutOne()
     {
         await using var renderer = new PageRenderer();
@@ -365,4 +379,23 @@ public sealed class ShelfPage : Microsoft.AspNetCore.Components.ComponentBase
         builder.AddContent(1, _text);
         builder.CloseElement();
     }
+}
+
+public sealed class ReleasedCount
+{
+    public int Value { get; set; }
+}
+
+public sealed class ScopedProbe(ReleasedCount released) : IDisposable
+{
+    public void Dispose() => released.Value++;
+}
+
+[Microsoft.AspNetCore.Components.Route("/broken/")]
+public sealed class BrokenPage : Microsoft.AspNetCore.Components.ComponentBase
+{
+    [Microsoft.AspNetCore.Components.Inject]
+    public ScopedProbe Probe { get; set; } = default!;
+
+    protected override void OnInitialized() => throw new InvalidOperationException("The page cannot start.");
 }

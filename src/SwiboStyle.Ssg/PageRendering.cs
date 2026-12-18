@@ -26,7 +26,16 @@ internal sealed class PageRendering
         _renderer = renderer;
         _doctype = doctype;
         var parameters = ParameterView.FromDictionary(new Dictionary<string, object?>(page.Parameters));
-        InRenderer(() => _root = renderer.BeginRenderingComponent(page.Component, parameters));
+        try
+        {
+            InRenderer(() => _root = renderer.BeginRenderingComponent(page.Component, parameters));
+        }
+        catch
+        {
+            // Nobody holds a rendering whose page failed to start, so nobody else would release it.
+            Abandon();
+            throw;
+        }
     }
 
     /// <summary>Whether no component of the page is waiting any more.</summary>
