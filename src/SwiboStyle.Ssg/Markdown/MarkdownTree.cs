@@ -16,6 +16,7 @@ public static class MarkdownTree
 
     private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
         .UsePipeTables()
+        .UseGenericAttributes()
         .UseAutoIdentifiers(AutoIdentifierOptions.GitHub)
         .Build();
 
@@ -55,7 +56,8 @@ public static class MarkdownTree
         ArgumentException.ThrowIfNullOrEmpty(sourceFile);
         ArgumentNullException.ThrowIfNull(markdown);
 
-        var document = Markdig.Markdown.Parse(markdown, Pipeline);
+        var (metadata, body) = MarkdownMetadata.Split(sourceFile, markdown);
+        var document = Markdig.Markdown.Parse(body, Pipeline);
         foreach (var link in document.Descendants<LinkInline>())
         {
             if (link.Url is { } url)
@@ -69,11 +71,13 @@ public static class MarkdownTree
             lineBreak.Remove();
         }
 
-        var title = document.Descendants<HeadingBlock>().FirstOrDefault(heading => heading.Level == 1) is { Inline: { } inline }
-            ? PlainText(inline)
-            : System.IO.Path.GetFileNameWithoutExtension(sourceFile);
+        var title = metadata.GetString("title") is { Length: > 0 } written
+            ? written
+            : document.Descendants<HeadingBlock>().FirstOrDefault(heading => heading.Level == 1) is { Inline: { } inline }
+                ? PlainText(inline)
+                : System.IO.Path.GetFileNameWithoutExtension(sourceFile);
 
-        return new MarkdownDocument(sourceFile, SitePathFor(sourceFile), title, document.ToHtml(Pipeline));
+        return new MarkdownDocument(sourceFile, SitePathFor(sourceFile), title, document.ToHtml(Pipeline)) { Metadata = metadata };
     }
 
     /// <summary>The path a Markdown file is served at.</summary>

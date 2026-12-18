@@ -14,10 +14,7 @@ site.OnDemand
 
 if (SsgApp.IsBuild)
 {
-    foreach (var document in MarkdownTree.Load(SiteData.ContentDirectory))
-    {
-        site.Static.MapPage(Page.Create<DocPage>(document.Path.Value, new Dictionary<string, object?> { ["Document"] = document }));
-    }
+    site.Static.MapMarkdownPages<DocPage>(SiteData.ContentDirectory);
 
     site.Static
         .MapPage<NotFound>()

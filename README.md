@@ -67,6 +67,7 @@ await site.GenerateAsync("dist");
 - A component whose route has parameters, such as `@page "/notes/{slug}/"`, implements `IStaticPaths` to list the values. The last segment may be a catch-all parameter, such as `@page "/{*path}"`.
 - `Map` writes what a function returns, as text or bytes. The function sees every route of the site, with the `[SiteMetadata]` of each page.
 - `MapFiles` copies a directory.
+- `MapMarkdownPages<TLayout>("Pages")` makes a page of every Markdown file in a directory, drawn by a layout component that receives the document. A file may start with front matter (`---`); its `title` names the page, and the layout reads the other keys from `Document.Metadata`. `{.name}` after a heading or an image gives the element a class.
 - Two outputs with the same path stop the build, whatever their kinds.
 
 The reasons are in [docs/design/site-builder.md](docs/design/site-builder.md) (in Japanese).
