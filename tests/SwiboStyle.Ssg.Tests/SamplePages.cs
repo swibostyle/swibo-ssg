@@ -147,3 +147,10 @@ namespace SwiboStyle.Ssg.Tests.DuplicateMetadataPages
     [SiteMetadata("title", "two")]
     public sealed class Index : ComponentBase;
 }
+
+namespace SwiboStyle.Ssg.Tests.MarkdownRazorPages.Notes
+{
+    /// <summary>Named as Razor names the class of a file called <c>SideNote.md.razor</c>.</summary>
+    [Route("/notes/side-note/")]
+    public sealed class SideNote_md : ComponentBase;
+}

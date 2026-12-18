@@ -1,0 +1,25 @@
+<html lang="ja" class="@Class">
+<head>
+  <meta charset="UTF-8" />
+  <title>@Title</title>
+  <link rel="stylesheet" href="/style/book.css" />
+</head>
+<body>
+  <CascadingValue Value="Book.Markdown" IsFixed="true">
+    @ChildContent
+  </CascadingValue>
+</body>
+</html>
+
+@code {
+    /// <summary>The title of the page, for the reading system.</summary>
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    /// <summary>The classes of the page as a whole, such as one that centers a title page.</summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

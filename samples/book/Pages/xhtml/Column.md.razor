@@ -1,0 +1,29 @@
+@page "/xhtml/column/"
+
+<Chapter Title="コラム　灯りの数えかた">
+<MarkdownContent>
+
+# コラム　灯りの数えかた
+
+このページは `.md.razor` で書いている。地の文は Markdown のままで、
+章と同じ｜記法《きほう》も使える。部品は、名前を書くだけで呼べる。
+
+<Column Title="豆知識　光の届く距離">
+  部品の中も **Markdown** として読まれる。
+
+  - 晴れた夜は、およそ二十海里
+  - 霧の夜は、《《ずっと短い》》
+</Column>
+
+同じ部品を、次のコラムでもそのまま使う。
+
+<Column Title="@($"豆知識　{Count} 回の点滅")">
+  計算した値も、部品の引数や本文に入れられる。点滅は @Count 回で一巡する。
+</Column>
+
+</MarkdownContent>
+</Chapter>
+
+@code {
+    private const int Count = 4;
+}

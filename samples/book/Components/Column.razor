@@ -1,0 +1,13 @@
+<aside class="column">
+  <p class="column-title">@Title</p>
+  @ChildContent
+</aside>
+
+@code {
+    /// <summary>The heading of the column.</summary>
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

@@ -328,4 +328,21 @@ public sealed class StaticSiteTests : IDisposable
 
     private string Read(string relativeFile)
         => File.ReadAllText(Path.Combine(_directory, relativeFile.Replace('/', Path.DirectorySeparatorChar)));
+
+    [Fact]
+    public async Task LeavesTheMarkdownMarkOfAFileNameOutOfTheRoute()
+    {
+        var output = Directory.CreateTempSubdirectory("swibo-md-razor-").FullName;
+        try
+        {
+            await using var site = StaticSite.CreateBuilder().Build();
+            site.MapPages("/", "MarkdownRazorPages/", typeof(NotePage).Assembly, RootNamespace);
+
+            Assert.Equal(["notes/side-note/index.html"], await site.GenerateAsync(output));
+        }
+        finally
+        {
+            Directory.Delete(output, recursive: true);
+        }
+    }
 }

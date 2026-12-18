@@ -1,0 +1,8 @@
+<Chapter Title="@Document.Title" Class="@Document.Metadata.GetString("htmlClass")">
+  @((MarkupString)Document.Html)
+</Chapter>
+
+@code {
+    [Parameter, EditorRequired]
+    public MarkdownDocument Document { get; set; } = default!;
+}

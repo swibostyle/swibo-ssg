@@ -1,0 +1,65 @@
+namespace SwiboStyle.Ssg.Epub;
+
+/// <summary>What a book says about itself, and the order its pages are read in.</summary>
+public sealed record EpubBook
+{
+    /// <summary>The title of the book.</summary>
+    public required string Title { get; init; }
+
+    /// <summary>
+    /// The identifier that stays the same across editions of the book, such as <c>urn:uuid:...</c> or <c>urn:isbn:...</c>.
+    /// Reading systems use it to tell one book from another.
+    /// </summary>
+    public required string Identifier { get; init; }
+
+    /// <summary>The language of the book as a BCP 47 tag, such as <c>ja</c>.</summary>
+    public required string Language { get; init; }
+
+    /// <summary>The authors, in the order they are credited.</summary>
+    public IReadOnlyList<string> Authors { get; init; } = [];
+
+    /// <summary>The publisher, when the book names one.</summary>
+    public string? Publisher { get; init; }
+
+    /// <summary>
+    /// When this edition was last changed. It is written into the package and used as the time of every file in it,
+    /// so the same value gives the same bytes. The time of the build is used when omitted.
+    /// </summary>
+    public DateTimeOffset? Modified { get; init; }
+
+    /// <summary>The side that the next page comes from.</summary>
+    public EpubPageProgression PageProgression { get; init; }
+
+    /// <summary>
+    /// The writing mode told to reading systems that ask for it outside the style sheets,
+    /// such as <c>vertical-rl</c> or <c>horizontal-lr</c>. Nothing is written when omitted.
+    /// </summary>
+    public string? PrimaryWritingMode { get; init; }
+
+    /// <summary>The site path of the cover image, such as <c>/image/cover.png</c>. The book has no cover image when omitted.</summary>
+    public string? CoverImage { get; init; }
+
+    /// <summary>The heading of the table of contents in the navigation document.</summary>
+    public string ContentsTitle { get; init; } = "Contents";
+
+    /// <summary>
+    /// The pages in reading order. Pages of the site that are not listed are read after these, in the order they were mapped.
+    /// </summary>
+    public IReadOnlyList<EpubSpineItem> Spine { get; init; } = [];
+
+    /// <summary>The directory in the package that holds the content, the package document and the navigation document.</summary>
+    public string ContentDirectory { get; init; } = "item";
+}
+
+/// <summary>The side that the next page of a book comes from.</summary>
+public enum EpubPageProgression
+{
+    /// <summary>Left to the reading system.</summary>
+    Default,
+
+    /// <summary>Pages go from left to right, as in a book written horizontally.</summary>
+    LeftToRight,
+
+    /// <summary>Pages go from right to left, as in a book written vertically.</summary>
+    RightToLeft,
+}

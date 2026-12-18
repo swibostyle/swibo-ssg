@@ -1,0 +1,172 @@
+using System.IO.Compression;
+using System.Text;
+using SwiboStyle.Ssg.Epub;
+
+namespace SwiboStyle.Ssg.Tests;
+
+public sealed class EpubWriterTests : IDisposable
+{
+    private static readonly EpubBook Book = new()
+    {
+        Title = "A sample book",
+        Identifier = "urn:uuid:00000000-0000-4000-8000-000000000001",
+        Language = "en",
+        Authors = ["First Author", "Second Author"],
+        Modified = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero),
+    };
+
+    private readonly string _directory = Directory.CreateTempSubdirectory("swibo-epub-tests-").FullName;
+
+    public void Dispose() => Directory.Delete(_directory, recursive: true);
+
+    [Fact]
+    public async Task WritesThePagesAndFilesOfASiteAsABook()
+    {
+        await using var site = SampleSite();
+        var book = Book with
+        {
+            Publisher = "A publisher",
+            PageProgression = EpubPageProgression.RightToLeft,
+            PrimaryWritingMode = "vertical-rl",
+            CoverImage = "/image/cover.png",
+            Spine =
+            [
+                new("/text/second/", "Second") { Landmark = "bodymatter", Properties = "page-spread-left" },
+                new("/text/first/", "First & foremost") { InNavigation = false, Linear = false },
+            ],
+        };
+
+        var files = await site.WriteEpubAsync(EpubFile, book);
+
+        Assert.Equal(
+            [
+                "mimetype", "META-INF/container.xml", "item/package.opf", "item/text/first.xhtml", "item/text/second.xhtml",
+                "item/index.xhtml", "item/style/book.css", "item/image/cover.png", "item/nav.xhtml",
+            ],
+            files);
+
+        using var archive = ZipFile.OpenRead(EpubFile);
+        var mimetype = archive.Entries[0];
+        Assert.Equal("mimetype", mimetype.FullName);
+        Assert.Equal(mimetype.Length, mimetype.CompressedLength);
+        Assert.Equal("application/epub+zip", Read(archive, "mimetype"));
+        Assert.Contains("full-path=\"item/package.opf\"", Read(archive, "META-INF/container.xml"), StringComparison.Ordinal);
+
+        var package = Read(archive, "item/package.opf");
+        Assert.Contains("<dc:title>A sample book</dc:title>", package, StringComparison.Ordinal);
+        Assert.Contains("<dc:creator>First Author</dc:creator>", package, StringComparison.Ordinal);
+        Assert.Contains("<dc:creator>Second Author</dc:creator>", package, StringComparison.Ordinal);
+        Assert.Contains("<dc:publisher>A publisher</dc:publisher>", package, StringComparison.Ordinal);
+        Assert.Contains("<meta property=\"dcterms:modified\">2026-01-02T03:04:05Z</meta>", package, StringComparison.Ordinal);
+        Assert.Contains("<meta name=\"primary-writing-mode\" content=\"vertical-rl\" />", package, StringComparison.Ordinal);
+        Assert.Contains("<meta name=\"cover\" content=\"item-0005\" />", package, StringComparison.Ordinal);
+        Assert.Contains("href=\"image/cover.png\" media-type=\"image/png\" properties=\"cover-image\"", package, StringComparison.Ordinal);
+        Assert.Contains("href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"", package, StringComparison.Ordinal);
+        Assert.Contains("href=\"index.xhtml\" media-type=\"application/xhtml+xml\" properties=\"svg\"", package, StringComparison.Ordinal);
+        Assert.Contains(
+            "<spine page-progression-direction=\"rtl\">"
+            + "<itemref idref=\"item-0002\" properties=\"page-spread-left\" />"
+            + "<itemref idref=\"item-0001\" linear=\"no\" />"
+            + "<itemref idref=\"item-0003\" /></spine>",
+            package.Replace("\n", "", StringComparison.Ordinal).Replace("  ", "", StringComparison.Ordinal),
+            StringComparison.Ordinal);
+
+        var navigation = Read(archive, "item/nav.xhtml");
+        Assert.Contains("<nav epub:type=\"toc\" id=\"toc\"><h1>Contents</h1><ol><li><a href=\"text/second.xhtml\">Second</a></li></ol></nav>", navigation, StringComparison.Ordinal);
+        Assert.Contains("<a epub:type=\"bodymatter\" href=\"text/second.xhtml\">Second</a>", navigation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task MakesAPageAContentDocument()
+    {
+        await using var site = SampleSite();
+
+        await site.WriteEpubAsync(EpubFile, Book);
+
+        using var archive = ZipFile.OpenRead(EpubFile);
+        Assert.Equal(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html>\n"
+            + "<html lang=\"en\" xmlns:epub=\"http://www.idpf.org/2007/ops\" xmlns=\"http://www.w3.org/1999/xhtml\">"
+            + "<head><meta charset=\"UTF-8\" /><link rel=\"stylesheet\" href=\"../style/book.css\" /><title>First</title></head>"
+            + "<body><p hidden=\"\">Tea&#160;time<br />"
+            + "<a href=\"second.xhtml#part\">next</a> <a href=\"../index.xhtml\">top</a> <a href=\"https://example.com/a/\">out</a> <a href=\"#here\">here</a>"
+            + "</p><div></div><section epub:type=\"chapter\"></section></body></html>\n",
+            Read(archive, "item/text/first.xhtml").Replace("\u00A0", "&#160;", StringComparison.Ordinal));
+        Assert.Contains("<img src=\"image/cover.png\" alt=\"\" />", Read(archive, "item/index.xhtml"), StringComparison.Ordinal);
+        Assert.Contains("<svg xmlns=\"http://www.w3.org/2000/svg\"><circle r=\"1\" /></svg>", Read(archive, "item/index.xhtml"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WritesTheSameBytesForTheSameBook()
+    {
+        await using var first = SampleSite();
+        await using var second = SampleSite();
+        var other = Path.Combine(_directory, "other.epub");
+
+        await first.WriteEpubAsync(EpubFile, Book);
+        await second.WriteEpubAsync(other, Book);
+
+        Assert.Equal(File.ReadAllBytes(EpubFile), File.ReadAllBytes(other));
+    }
+
+    [Theory]
+    [InlineData("<html><body><p>open</body></html>", "text/broken/index.html: the page is not well-formed XML")]
+    [InlineData("<html><body><a href=\"/missing/\">x</a></body></html>", "text/broken/index.html: the reference '/missing/' leads to nothing in the book.")]
+    [InlineData("<html><body><a href=\"../../../up/\">x</a></body></html>", "text/broken/index.html: the reference '../../../up/' leads to nothing in the book.")]
+    [InlineData("<p>no document</p>", "text/broken/index.html: a page of a book has to be a whole document")]
+    public async Task StopsOnAPageABookCannotHold(string html, string expectedMessage)
+    {
+        await using var site = SampleSite();
+        site.Map("/text/broken/", _ => html);
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => site.WriteEpubAsync(EpubFile, Book));
+
+        Assert.StartsWith(expectedMessage, failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task StopsOnWhatTheBookDescriptionGetsWrong()
+    {
+        await using var unknownType = SampleSite();
+        unknownType.Map("/data.bin", _ => new byte[] { 1 });
+        await using var site = SampleSite();
+        await using var empty = StaticSite.CreateBuilder().Build();
+        empty.Map("/style/book.css", _ => "p { margin: 0; }");
+
+        var type = await Assert.ThrowsAsync<InvalidOperationException>(() => unknownType.WriteEpubAsync(EpubFile, Book));
+        var spine = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => site.WriteEpubAsync(EpubFile, Book with { Spine = [new("/text/none/", "None")] }));
+        var cover = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => site.WriteEpubAsync(EpubFile, Book with { CoverImage = "/text/first/" }));
+        var pages = await Assert.ThrowsAsync<InvalidOperationException>(() => empty.WriteEpubAsync(EpubFile, Book));
+
+        Assert.StartsWith("data.bin: a book does not hold files of this type.", type.Message, StringComparison.Ordinal);
+        Assert.Equal("The reading order names '/text/none/', which is not a page of the site, or is named twice.", spine.Message);
+        Assert.Equal("The cover image '/text/first/' is not an image of the site.", cover.Message);
+        Assert.Equal("The book has no page.", pages.Message);
+    }
+
+    private string EpubFile => Path.Combine(_directory, "book.epub");
+
+    private static StaticSite SampleSite()
+    {
+        var site = StaticSite.CreateBuilder().Build();
+        site.Map(
+            "/text/first/",
+            _ => "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"UTF-8\"><link rel=\"stylesheet\" href=\"/style/book.css\"><title>First</title></head>"
+                + "<body><p hidden>Tea&nbsp;time<br>"
+                + "<a href=\"../second/#part\">next</a> <a href=\"/\">top</a> <a href=\"https://example.com/a/\">out</a> <a href=\"#here\">here</a>"
+                + "</p><div markdown=\"1\"></div><section epub:type=\"chapter\"></section></body></html>");
+        site.Map("/text/second/", _ => "<html><head><title>Second</title></head><body><p id=\"part\">Second</p></body></html>");
+        site.Map("/", _ => "<html><head><title>Top</title></head><body><img src=\"image/cover.png\" alt=\"\"><svg><circle r=\"1\"/></svg></body></html>");
+        site.Map("/style/book.css", _ => "p { margin: 0; }");
+        site.Map("/image/cover.png", _ => new byte[] { 0x89, 0x50, 0x4E, 0x47 });
+        return site;
+    }
+
+    private static string Read(ZipArchive archive, string name)
+    {
+        using var reader = new StreamReader(archive.GetEntry(name)!.Open(), Encoding.UTF8);
+        return reader.ReadToEnd();
+    }
+}

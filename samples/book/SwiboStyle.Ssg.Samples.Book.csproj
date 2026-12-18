@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>SwiboStyle.Ssg.Samples.Book</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <DefaultItemExcludes>$(DefaultItemExcludes);dist/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/SwiboStyle.Ssg/SwiboStyle.Ssg.csproj" />
+    <ProjectReference Include="../../src/SwiboStyle.Ssg.Epub/SwiboStyle.Ssg.Epub.csproj" />
+  </ItemGroup>
+</Project>

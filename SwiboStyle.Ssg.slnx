@@ -2,9 +2,13 @@
   <Folder Name="/src/">
     <Project Path="src/SwiboStyle.Ssg/SwiboStyle.Ssg.csproj" />
     <Project Path="src/SwiboStyle.Ssg.Cloudflare/SwiboStyle.Ssg.Cloudflare.csproj" />
+    <Project Path="src/SwiboStyle.Ssg.Epub/SwiboStyle.Ssg.Epub.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SwiboStyle.Ssg.Tests/SwiboStyle.Ssg.Tests.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/book/SwiboStyle.Ssg.Samples.Book.csproj" />
   </Folder>
   <Folder Name="/site/">
     <Project Path="site/SwiboStyle.Ssg.Docs.csproj" />

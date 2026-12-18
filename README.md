@@ -43,6 +43,8 @@ The rendering module of the documentation site is built by `dotnet publish site`
 | --- | --- |
 | `src/SwiboStyle.Ssg/` | The rendering core |
 | `src/SwiboStyle.Ssg.Cloudflare/` | What a site needs to be served by Cloudflare Workers: the redirect and header files, and the Worker scripts |
+| `src/SwiboStyle.Ssg.Epub/` | Writes a site as an EPUB 3 book |
+| `samples/book/` | A sample book, written to an EPUB |
 | `tests/` | Tests for the core |
 | `docs/` | Documentation, written in Markdown (in Japanese) |
 | `site/` | The documentation site, as one project: its pages and components, the `Program.cs` that describes it, and the entry of its Worker |
@@ -69,6 +71,8 @@ await site.GenerateAsync("dist");
 - `MapFiles` copies a directory.
 - `MapMarkdownPages<TLayout>("Pages")` makes a page of every Markdown file in a directory, drawn by a layout component that receives the document. A file may start with front matter (`---`); its `title` names the page, and the layout reads the other keys from `Document.Metadata`. `{.name}` after a heading or an image gives the element a class.
 - `MapMarkdownPages<TLayout>("Pages", new MarkdownOptions { Ruby = true, DoubleBracketEmphasis = true })` also reads the ruby notation of Japanese novel sites (`｜base《reading》`, or `漢字《reading》`) and `《《text》》` as strong emphasis. Both are off by default.
+- `<MarkdownContent>` reads the text inside it as Markdown and keeps the components written in that text, so a page in a `.md.razor` file is Markdown that uses the components of the project, such as a column box. The text inside those components is Markdown too.
+- `site.WriteEpubAsync("book.epub", new EpubBook { ... })`, from the `SwiboStyle.Ssg.Epub` package, writes the same outputs as an EPUB 3 book: pages become XHTML files, references are rewritten, and the package and navigation documents are made from the reading order. `samples/book/` is a book written this way. See [docs/design/book.md](docs/design/book.md) (in Japanese).
 - Two outputs with the same path stop the build, whatever their kinds.
 
 The reasons are in [docs/design/site-builder.md](docs/design/site-builder.md) (in Japanese).
@@ -96,9 +100,9 @@ The reasons are in [docs/design/hosting.md](docs/design/hosting.md) (in Japanese
 
 ## Package
 
-Two NuGet packages are published on GitHub Packages, at `https://nuget.pkg.github.com/swibostyle/index.json`: `SwiboStyle.Ssg`, the rendering core, and `SwiboStyle.Ssg.Cloudflare`. They share one version. GitHub Packages asks for a token even to read a public package.
+Three NuGet packages are published on GitHub Packages, at `https://nuget.pkg.github.com/swibostyle/index.json`: `SwiboStyle.Ssg`, the rendering core, `SwiboStyle.Ssg.Cloudflare`, and `SwiboStyle.Ssg.Epub`. They share one version. GitHub Packages asks for a token even to read a public package.
 
-A version is published by pushing a tag named `v` followed by the `Version` in `src/Directory.Build.props`, such as `v0.6.0`. Versions below 1.0 may break compatibility at any time.
+A version is published by pushing a tag named `v` followed by the `Version` in `src/Directory.Build.props`, such as `v0.8.0`. Versions below 1.0 may break compatibility at any time.
 
 ## The documentation site
 

@@ -8,6 +8,7 @@
 | --- | --- |
 | `SwiboStyle.Ssg` | 描画の中核 |
 | `SwiboStyle.Ssg.Cloudflare` | Cloudflare Workers に載せるためのもの：基盤が読むファイルの書き出しと、求められたときの描画のスクリプト（[配信先ごとの出力](hosting.md)） |
+| `SwiboStyle.Ssg.Epub` | サイトを電子書籍（EPUB 3）として書き出すもの（[本の書き出し](book.md)） |
 
 サイトは配らない。利用する側が自分のリポジトリで書くものである。
 文書のサイトは、書き方の見本としてリポジトリに置く。

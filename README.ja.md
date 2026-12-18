@@ -43,6 +43,8 @@ dotnet format SwiboStyle.Ssg.slnx --verify-no-changes
 | --- | --- |
 | `src/SwiboStyle.Ssg/` | 描画の中核 |
 | `src/SwiboStyle.Ssg.Cloudflare/` | Cloudflare Workers に載せるためのもの。転送とヘッダーのファイルの書き出しと、Worker のスクリプト |
+| `src/SwiboStyle.Ssg.Epub/` | サイトを EPUB 3 の本として書き出すもの |
+| `samples/book/` | 見本の本。EPUB に書き出す |
 | `tests/` | 中核のテスト |
 | `docs/` | 文書（Markdown） |
 | `site/` | 文書のサイト。1 つのプロジェクトで、ページと部品、サイトを記述する `Program.cs`、Worker の入口を持つ |
@@ -69,6 +71,8 @@ await site.GenerateAsync("dist");
 - `MapFiles` は、ディレクトリを写します。
 - `MapMarkdownPages<TLayout>("Pages")` は、ディレクトリの中の Markdown を 1 つずつページにする。描くのは、文書を受け取るレイアウトのコンポーネント。ファイルの先頭にメタデータの欄（`---`）を書ける。`title` がページの題名になり、ほかのキーはレイアウトが `Document.Metadata` から読む。見出しや画像の後ろの `{.名前}` は、その要素のクラスになる。
 - `MapMarkdownPages<TLayout>("Pages", new MarkdownOptions { Ruby = true, DoubleBracketEmphasis = true })` と書くと、小説の投稿サイトのルビの記法（`｜親文字《よみ》`、`漢字《よみ》`）と、`《《文字》》` の強調も読む。どちらも既定では読まない。
+- `<MarkdownContent>` は、中の文字を Markdown として読み、そこに書かれた部品はそのまま残す。`.md.razor` のページは、コラムの枠のようなプロジェクトの部品を使える Markdown になる。部品の中の文字も Markdown として読む。
+- `SwiboStyle.Ssg.Epub` パッケージの `site.WriteEpubAsync("book.epub", new EpubBook { ... })` は、同じ出力を EPUB 3 の本として書き出す。ページは XHTML のファイルになり、参照は書き換えられ、パッケージ文書と目次は読む順番から作られる。`samples/book/` が、この形で書いた本の見本。詳しくは [docs/design/book.md](docs/design/book.md)。
 - 同じパスの出力が二つあれば、種類が違っていても、ビルドを止めます。
 
 理由は [docs/design/site-builder.md](docs/design/site-builder.md) にあります。
@@ -96,9 +100,9 @@ site.MapCloudflareHeaders([new("/images/*", "Cache-Control", "public, max-age=86
 
 ## パッケージ
 
-NuGet パッケージを 2 つ、GitHub Packages（`https://nuget.pkg.github.com/swibostyle/index.json`）で配っています。描画の中核の `SwiboStyle.Ssg` と、`SwiboStyle.Ssg.Cloudflare` です。版は共通です。GitHub Packages は、公開のパッケージを読むときにもトークンを求めます。
+NuGet パッケージを 3 つ、GitHub Packages（`https://nuget.pkg.github.com/swibostyle/index.json`）で配っています。描画の中核の `SwiboStyle.Ssg` と、`SwiboStyle.Ssg.Cloudflare`、`SwiboStyle.Ssg.Epub` です。版は共通です。GitHub Packages は、公開のパッケージを読むときにもトークンを求めます。
 
-`v` に `src/Directory.Build.props` の `Version` を続けた名前のタグ（例：`v0.6.0`）を push すると、その版が公開されます。1.0 より前の版は、いつでも互換性を壊すことがあります。
+`v` に `src/Directory.Build.props` の `Version` を続けた名前のタグ（例：`v0.8.0`）を push すると、その版が公開されます。1.0 より前の版は、いつでも互換性を壊すことがあります。
 
 ## 文書のサイト
 

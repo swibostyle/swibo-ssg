@@ -1,0 +1,36 @@
+@charset "UTF-8";
+
+html {
+  -epub-writing-mode: vertical-rl;
+  writing-mode: vertical-rl;
+}
+
+body {
+  line-height: 1.8;
+}
+
+h1 {
+  font-size: 1.4em;
+}
+
+.title-page,
+.cover {
+  text-align: center;
+}
+
+.cover-image img,
+.figure {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.column,
+.note {
+  border: 1px solid #666;
+  margin: 1em;
+  padding: 0.5em 1em;
+}
+
+.column-title {
+  font-weight: bold;
+}
