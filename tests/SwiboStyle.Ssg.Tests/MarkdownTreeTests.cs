@@ -50,6 +50,19 @@ public class MarkdownTreeTests
         => Assert.Equal(expectedHtml, MarkdownTree.Convert("notes.md", markdown).Html.TrimEnd());
 
     [Fact]
+    public void KeepsLineBreaksWhenTheOptionIsOn()
+    {
+        var options = new MarkdownOptions { HardLineBreaks = true };
+
+        Assert.Equal(
+            "<p>「一行目」<br />\n「二行目」<br />\n地の文</p>",
+            MarkdownTree.Convert("novel.md", "「一行目」\n「二行目」\n地の文\n", options).Html.TrimEnd());
+        Assert.Equal(
+            "<p>一行目二行目</p>",
+            MarkdownTree.Convert("novel.md", "一行目\n二行目\n").Html.TrimEnd());
+    }
+
+    [Fact]
     public void UsesFileNameAsTitleWhenThereIsNoHeading()
         => Assert.Equal("notes", MarkdownTree.Convert("notes.md", "text only").Title);
 

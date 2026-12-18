@@ -3,6 +3,7 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>SwiboStyle.Ssg.Samples.Book</RootNamespace>
     <IsPackable>false</IsPackable>
+    <Configurations>Debug;Release;Print</Configurations>
     <DefaultItemExcludes>$(DefaultItemExcludes);dist/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>

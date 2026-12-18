@@ -4,12 +4,17 @@ using SwiboStyle.Ssg.Markdown;
 using SwiboStyle.Ssg.Samples.Book;
 using SwiboStyle.Ssg.Samples.Book.Components;
 
-var epubFile = args.Length > 0 ? args[0] : "dist/book.epub";
+var epubFile = args.Length > 0 ? args[0] : $"dist/book-{Book.Target}.epub";
 
-await using var site = StaticSite.CreateBuilder().Build();
+var builder = StaticSite.CreateBuilder();
+builder.Target = Book.Target;
+await using var site = builder.Build();
 var chapters = site.MapMarkdownPages<ChapterPage>("Pages", Book.Markdown, typeof(Book).Assembly);
 site.MapPages("/", "Pages/", typeof(Book).Assembly);
-site.MapFiles("/", "Pages", file => !file.EndsWith(".md", StringComparison.Ordinal) && !file.EndsWith(".razor", StringComparison.Ordinal));
+site.MapFiles("/", "Pages", file =>
+    !file.EndsWith(".md", StringComparison.Ordinal)
+    && !file.EndsWith(".razor", StringComparison.Ordinal)
+    && (Book.Target == "print" || file != "style/print.css"));
 
 var files = await site.WriteEpubAsync(epubFile, new EpubBook
 {
@@ -27,7 +32,7 @@ var files = await site.WriteEpubAsync(epubFile, new EpubBook
     [
         new("/xhtml/cover/", "表紙") { Landmark = "cover", InNavigation = false },
         .. EpubSpineItem.FromDocuments(chapters),
-        new("/xhtml/colophon/", "奥付"),
+        new(Book.Target == "print" ? "/xhtml/colophon-print/" : "/xhtml/colophon/", "奥付"),
     ],
 });
 

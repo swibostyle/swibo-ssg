@@ -18,4 +18,11 @@ public sealed record MarkdownOptions
 
     /// <summary>Whether <c>《《text》》</c> is read as strong emphasis.</summary>
     public bool DoubleBracketEmphasis { get; init; }
+
+    /// <summary>
+    /// Whether a line break inside a paragraph is kept as a line break (<c>&lt;br&gt;</c>), as a manuscript of a novel
+    /// expects where each line of dialogue is a line of its own. Without it, a line break is a space, or nothing
+    /// between two characters of a script written without spaces.
+    /// </summary>
+    public bool HardLineBreaks { get; init; }
 }

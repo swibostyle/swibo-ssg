@@ -72,6 +72,8 @@ await site.GenerateAsync("dist");
 - `MapMarkdownPages<TLayout>("Pages")` は、ディレクトリの中の Markdown を 1 つずつページにする。描くのは、文書を受け取るレイアウトのコンポーネント。ファイルの先頭にメタデータの欄（`---`）を書ける。`title` がページの題名になり、ほかのキーはレイアウトが `Document.Metadata` から読む。見出しや画像の後ろの `{.名前}` は、その要素のクラスになる。
 - `MapMarkdownPages<TLayout>("Pages", new MarkdownOptions { Ruby = true, DoubleBracketEmphasis = true })` と書くと、小説の投稿サイトのルビの記法（`｜親文字《よみ》`、`漢字《よみ》`）と、`《《文字》》` の強調も読む。どちらも既定では読まない。
 - `.md.razor` という名前のファイルは、プロジェクトの部品を使える Markdown になる。ほかに書くものは無く、メタデータの欄と Markdown を書き、コラムを置きたい所に `<Column Title="豆知識">…</Column>` と書く。`MapMarkdownPages<TLayout>("Pages", options, assembly)` は、これも同じレイアウトでページにする。部品の中の文字も Markdown として読む。Razor のページの一部だけを Markdown にしたいときは、`<MarkdownContent>` で囲む。
+- `new MarkdownOptions { HardLineBreaks = true }` と書くと、段落の中の改行を、改行のまま出す。小説の原稿のための設定。
+- ひとつのプロジェクトから複数のものを作るときは、`builder.Target` に向き先の名前を入れる（たとえばビルド構成から。`BuildConfiguration.Of()` で読めるので、`dotnet run -c Print` で印刷版を作れる）。`@attribute [IncludeIf("print")]`・`[ExcludeIf("print")]` を付けたページと、メタデータの欄に `includeIf: print`・`excludeIf: print` と書いた Markdown は、名指しした向き先のときだけページになる。
 - `SwiboStyle.Ssg.Epub` パッケージの `site.WriteEpubAsync("book.epub", new EpubBook { ... })` は、同じ出力を EPUB 3 の本として書き出す。ページは XHTML のファイルになり、参照は書き換えられ、パッケージ文書と目次は読む順番から作られる。`samples/book/` が、この形で書いた本の見本。詳しくは [docs/design/book.md](docs/design/book.md)。
 - 同じパスの出力が二つあれば、種類が違っていても、ビルドを止めます。
 

@@ -24,6 +24,22 @@ public sealed class StaticSite : IAsyncDisposable
 
     internal StaticSite(PageRenderer renderer) => _renderer = renderer;
 
+    /// <summary>The name of what is being built, as set on the builder (<see cref="StaticSiteBuilder.Target"/>).</summary>
+    public string? Target { get; init; }
+
+    /// <summary>
+    /// Whether something that names the targets it belongs to is part of this site.
+    /// It is when <paramref name="includeIf"/> is empty or has <see cref="Target"/>, and <paramref name="excludeIf"/> does not have it.
+    /// Names are compared without regard to case.
+    /// </summary>
+    public bool IsForTarget(IReadOnlyCollection<string> includeIf, IReadOnlyCollection<string> excludeIf)
+    {
+        ArgumentNullException.ThrowIfNull(includeIf);
+        ArgumentNullException.ThrowIfNull(excludeIf);
+        bool Has(IReadOnlyCollection<string> names) => Target is not null && names.Contains(Target, StringComparer.OrdinalIgnoreCase);
+        return (includeIf.Count == 0 || Has(includeIf)) && !Has(excludeIf);
+    }
+
     /// <summary>Creates a builder, on which the services of the site are registered.</summary>
     public static StaticSiteBuilder CreateBuilder() => new();
 
@@ -45,6 +61,10 @@ public sealed class StaticSite : IAsyncDisposable
     /// <para>
     /// A component whose route has parameters implements <see cref="IStaticPaths"/>. Each set of values makes one page.
     /// </para>
+    /// <para>
+    /// A component with <see cref="IncludeIfAttribute"/> or <see cref="ExcludeIfAttribute"/> is mapped only when it is for the
+    /// <see cref="Target"/> of the site.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The path prefix is not a directory-style site path.</exception>
     /// <exception cref="InvalidOperationException">No assembly is given and the process has no entry assembly.</exception>
@@ -63,6 +83,13 @@ public sealed class StaticSite : IAsyncDisposable
             var outputs = new List<Output>();
             foreach (var component in ComponentsIn(assembly, pagesNamespace))
             {
+                if (!IsForTarget(
+                    component.GetCustomAttribute<IncludeIfAttribute>()?.Targets ?? [],
+                    component.GetCustomAttribute<ExcludeIfAttribute>()?.Targets ?? []))
+                {
+                    continue;
+                }
+
                 var templates = RoutePattern.DeclaredBy(component);
                 string[] directories = [.. prefixSegments, .. Segments(component.Namespace![pagesNamespace.Length..], '.').Select(ToKebabCase)];
                 foreach (var template in templates)

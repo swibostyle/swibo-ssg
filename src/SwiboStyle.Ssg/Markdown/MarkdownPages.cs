@@ -14,6 +14,8 @@ public static class MarkdownPages
     public const string DocumentParameter = "Document";
 
     private const string ComponentExtension = ".md.razor";
+    private const string IncludeIfKey = "includeIf";
+    private const string ExcludeIfKey = "excludeIf";
 
     /// <summary>
     /// Maps every Markdown file under <paramref name="directory"/> as a page, at the path its place in the directory gives it
@@ -26,6 +28,10 @@ public static class MarkdownPages
     /// <param name="site">The site to add the pages to.</param>
     /// <param name="directory">The directory to read. Other files in it are left alone.</param>
     /// <returns>The documents that were mapped, in ordinal order of source path, for a table of contents or a list.</returns>
+    /// <remarks>
+    /// A file whose front matter has <c>includeIf</c> or <c>excludeIf</c> (a name or a list of names) is mapped only when
+    /// it is for the target of the site (<see cref="StaticSite.IsForTarget"/>). The same holds for the other overloads.
+    /// </remarks>
     public static IReadOnlyList<MarkdownDocument> MapMarkdownPages<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TLayout>(
         this StaticSite site,
         string directory)
@@ -51,7 +57,7 @@ public static class MarkdownPages
         ArgumentException.ThrowIfNullOrEmpty(directory);
         ArgumentNullException.ThrowIfNull(options);
 
-        var documents = MarkdownTree.Load(directory, options);
+        var documents = MarkdownTree.Load(directory, options).Where(document => IsForTarget(site, document.Metadata)).ToList();
         foreach (var document in documents)
         {
             site.MapPage(Page.Create<TLayout>(document.Path.Value, new Dictionary<string, object?> { [DocumentParameter] = document }));
@@ -101,6 +107,11 @@ public static class MarkdownPages
             var name = relative[(lastSlash + 1)..^ComponentExtension.Length];
             var path = "/" + relative[..(lastSlash + 1)] + (name == "Index" ? "" : StaticSite.PageName(name) + "/");
             var metadata = MarkdownMetadata.Split(source.SourceFile, source.FrontMatter).Metadata;
+            if (!IsForTarget(site, metadata))
+            {
+                continue;
+            }
+
             var document = new MarkdownDocument(relative, SitePath.Parse(path), metadata.GetString("title") is { Length: > 0 } title ? title : name, "")
             {
                 Metadata = metadata,
@@ -128,4 +139,7 @@ public static class MarkdownPages
         documents.Sort((left, right) => string.CompareOrdinal(left.SourceFile, right.SourceFile));
         return documents;
     }
+
+    private static bool IsForTarget(StaticSite site, MarkdownMetadata metadata)
+        => site.IsForTarget(metadata.GetList(IncludeIfKey), metadata.GetList(ExcludeIfKey));
 }

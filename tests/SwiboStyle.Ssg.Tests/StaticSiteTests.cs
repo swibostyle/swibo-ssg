@@ -345,4 +345,22 @@ public sealed class StaticSiteTests : IDisposable
             Directory.Delete(output, recursive: true);
         }
     }
+
+    [Theory]
+    [InlineData(null, new[] { "always/index.html", "not-print/index.html" })]
+    [InlineData("Epub", new[] { "always/index.html", "epub-only/index.html", "not-print/index.html" })]
+    [InlineData("print", new[] { "always/index.html" })]
+    public async Task MapsOnlyTheComponentsThatAreForTheTargetOfTheSite(string? target, string[] expectedFiles)
+    {
+        var builder = StaticSite.CreateBuilder();
+        builder.Target = target;
+        await using var site = builder.Build();
+        site.MapPages("/", "TargetPages/", typeof(NotePage).Assembly, RootNamespace);
+
+        Assert.Equal(expectedFiles, await site.GenerateAsync(_directory));
+    }
+
+    [Fact]
+    public void ReadsTheBuildConfigurationOfAnAssembly()
+        => Assert.Contains(BuildConfiguration.Of(typeof(NotePage).Assembly), new[] { "Debug", "Release" });
 }

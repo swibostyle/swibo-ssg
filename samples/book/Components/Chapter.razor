@@ -3,6 +3,10 @@
   <meta charset="UTF-8" />
   <title>@Title</title>
   <link rel="stylesheet" href="/style/book.css" />
+  @if (Book.Target == "print")
+  {
+    <link rel="stylesheet" href="/style/print.css" />
+  }
 </head>
 <body>
   <CascadingValue Value="Book.Markdown" IsFixed="true">
