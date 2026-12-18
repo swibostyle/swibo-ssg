@@ -22,16 +22,17 @@
     the scripts into lib/ of the worker directory, and an entry script that hands them the module, the site data and the routes.
     The Wrangler file of the site names that entry as "main". SwiboSsgWriteWorkerEntry=false leaves the entry to the site;
     SwiboSsgWarmUpPath and SwiboSsgWarmUpFormPath name an on-demand page and a form that are answered once while the Worker starts.
+    _SwiboSsgWorkerDirectory is the worker directory with its trailing separator, set by the targets of SwiboStyle.Ssg.
   -->
   <Target Name="SwiboSsgWriteWorker"
           AfterTargets="SwiboSsgPublishSite"
-          Condition="'$(SwiboSsgWriteWorkerEntry)' != 'false' and Exists('$(SwiboSsgWorkerDirectory)routes.json')">
+          Condition="'$(SwiboSsgWriteWorkerEntry)' != 'false' and Exists('$(_SwiboSsgWorkerDirectory)routes.json')">
     <PropertyGroup>
       <_SwiboSsgWarmUp Condition="'$(SwiboSsgWarmUpPath)' != ''">%0AwarmUpPath: &quot;$(SwiboSsgWarmUpPath)&quot;,</_SwiboSsgWarmUp>
       <_SwiboSsgWarmUp Condition="'$(SwiboSsgWarmUpFormPath)' != ''">$(_SwiboSsgWarmUp)%0AwarmUpFormPath: &quot;$(SwiboSsgWarmUpFormPath)&quot;,</_SwiboSsgWarmUp>
     </PropertyGroup>
-    <Copy SourceFiles="@(SwiboSsgWorkerScript)" DestinationFolder="$(SwiboSsgWorkerDirectory)lib/" SkipUnchangedFiles="true" />
-    <WriteLinesToFile File="$(SwiboSsgWorkerDirectory)index.js" Overwrite="true" WriteOnlyWhenDifferent="true"
+    <Copy SourceFiles="@(SwiboSsgWorkerScript)" DestinationFolder="$(_SwiboSsgWorkerDirectory)lib/" SkipUnchangedFiles="true" />
+    <WriteLinesToFile File="$(_SwiboSsgWorkerDirectory)index.js" Overwrite="true" WriteOnlyWhenDifferent="true"
                       Lines="// Written by the build of the site. Do not edit: it is written again each time.;import renderingModule from &quot;./$(SwiboSsgModuleName).wasm&quot;%3B;import siteData from &quot;./site-data.json&quot;%3B;import routes from &quot;./routes.json&quot;%3B;import { createOnDemandWorker } from &quot;./lib/on-demand.js&quot;%3B;;export default createOnDemandWorker({;  module: renderingModule,;  siteData: new Uint8Array(siteData),;  routes: routes.onDemand,;  formRoutes: routes.forms,$(_SwiboSsgWarmUp);})%3B" />
   </Target>
 </Project>
