@@ -103,6 +103,17 @@ public sealed class StaticSite : IAsyncDisposable
         return this;
     }
 
+    /// <summary>Maps a page whose document is made by a function instead of by rendering the page's component directly.</summary>
+    internal StaticSite MapPage(Page page, Func<PageRenderer, Task<string>> render)
+    {
+        var output = new Output(SiteRoute.ForPage(page), Handler: async _ => SiteContent.FromText(await render(_renderer)));
+        _mappings.Add(() => [output]);
+        return this;
+    }
+
+    /// <summary>The name of a page in its path, from the name of its class or file.</summary>
+    internal static string PageName(string name) => ToKebabCase(name);
+
     /// <summary>Maps a generated output: a function that makes the content served at a path.</summary>
     /// <param name="path">The path, such as <c>/sitemap.xml</c>.</param>
     /// <param name="handler">

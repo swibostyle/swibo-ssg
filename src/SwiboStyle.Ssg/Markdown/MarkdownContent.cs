@@ -42,7 +42,7 @@ public sealed class MarkdownContent : IComponent
     {
         parameters.SetParameterProperties(this);
         var options = Options ?? CascadedOptions ?? MarkdownOptions.Default;
-        _handle.Render(builder => Write(builder, ChildContent, options));
+        _handle.Render(builder => Write(builder, ChildContent, options, frontMatterOf: null));
         return Task.CompletedTask;
     }
 
@@ -50,7 +50,12 @@ public sealed class MarkdownContent : IComponent
     // There is no other way to tell the text of a fragment from the components in it without compiling Markdown
     // before Razor, and the frame types read here have kept their shape since the first release of the framework.
 #pragma warning disable BL0006
-    private static void Write(RenderTreeBuilder builder, RenderFragment? content, MarkdownOptions options)
+    /// <summary>Writes a fragment with its text read as Markdown.</summary>
+    /// <param name="builder">Where to write.</param>
+    /// <param name="content">The fragment: Markdown text, components, and elements with computed parts.</param>
+    /// <param name="options">The notations to read in addition to Markdown.</param>
+    /// <param name="frontMatterOf">The file whose text this is, when it may start with front matter, which is then left out.</param>
+    internal static void Write(RenderTreeBuilder builder, RenderFragment? content, MarkdownOptions options, string? frontMatterOf)
     {
         if (content is null)
         {
@@ -67,7 +72,8 @@ public sealed class MarkdownContent : IComponent
         var held = new List<(int Start, int End)>();
         Collect(frames, 0, frames.Length, source, held, marker);
 
-        var html = MarkdownTree.ToHtml(Dedent(source.ToString()), options);
+        var text = frontMatterOf is null ? source.ToString() : MarkdownMetadata.Split(frontMatterOf, source.ToString().TrimStart('\r', '\n')).Body;
+        var html = MarkdownTree.ToHtml(Dedent(text), options);
         var sequence = 0;
         var position = 0;
         for (var index = 0; index < held.Count; index++)
@@ -144,7 +150,7 @@ public sealed class MarkdownContent : IComponent
                         if (parameter.FrameType == RenderTreeFrameType.Attribute)
                         {
                             var value = parameter.AttributeValue is RenderFragment inner
-                                ? (RenderFragment)(innerBuilder => Write(innerBuilder, inner, options))
+                                ? (RenderFragment)(innerBuilder => Write(innerBuilder, inner, options, frontMatterOf: null))
                                 : parameter.AttributeValue;
                             builder.AddComponentParameter(sequence++, parameter.AttributeName, value);
                         }

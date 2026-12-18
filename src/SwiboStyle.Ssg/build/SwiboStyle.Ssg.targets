@@ -53,4 +53,5 @@
   <Target Name="SwiboSsgPublishSite" AfterTargets="Publish" Condition="'$(_SwiboSsgIsSite)' == 'true'">
     <CallTarget Targets="SwiboSsgWriteSite;SwiboSsgBuildModule" />
   </Target>
+  <Import Project="$(MSBuildThisFileDirectory)SwiboStyle.Ssg.Markdown.targets" />
 </Project>

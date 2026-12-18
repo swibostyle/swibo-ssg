@@ -52,13 +52,19 @@ public sealed class PageRenderer : IAsyncDisposable
     public async Task<string> RenderAsync(Page page)
     {
         ArgumentNullException.ThrowIfNull(page);
+        return Doctype + await RenderFragmentAsync(page);
+    }
+
+    /// <summary>Renders a component as a part of a document, without the document type declaration.</summary>
+    internal async Task<string> RenderFragmentAsync(Page page)
+    {
         await using var scope = _services.CreateAsyncScope();
         await using var renderer = new HtmlRenderer(scope.ServiceProvider, _services.GetRequiredService<ILoggerFactory>());
         return await renderer.Dispatcher.InvokeAsync(async () =>
         {
             var parameters = ParameterView.FromDictionary(new Dictionary<string, object?>(page.Parameters));
             var root = await renderer.RenderComponentAsync(page.Component, parameters);
-            return Doctype + root.ToHtmlString();
+            return root.ToHtmlString();
         });
     }
 

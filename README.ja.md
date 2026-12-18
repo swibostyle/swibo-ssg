@@ -71,7 +71,7 @@ await site.GenerateAsync("dist");
 - `MapFiles` は、ディレクトリを写します。
 - `MapMarkdownPages<TLayout>("Pages")` は、ディレクトリの中の Markdown を 1 つずつページにする。描くのは、文書を受け取るレイアウトのコンポーネント。ファイルの先頭にメタデータの欄（`---`）を書ける。`title` がページの題名になり、ほかのキーはレイアウトが `Document.Metadata` から読む。見出しや画像の後ろの `{.名前}` は、その要素のクラスになる。
 - `MapMarkdownPages<TLayout>("Pages", new MarkdownOptions { Ruby = true, DoubleBracketEmphasis = true })` と書くと、小説の投稿サイトのルビの記法（`｜親文字《よみ》`、`漢字《よみ》`）と、`《《文字》》` の強調も読む。どちらも既定では読まない。
-- `<MarkdownContent>` は、中の文字を Markdown として読み、そこに書かれた部品はそのまま残す。`.md.razor` のページは、コラムの枠のようなプロジェクトの部品を使える Markdown になる。部品の中の文字も Markdown として読む。
+- `.md.razor` という名前のファイルは、プロジェクトの部品を使える Markdown になる。ほかに書くものは無く、メタデータの欄と Markdown を書き、コラムを置きたい所に `<Column Title="豆知識">…</Column>` と書く。`MapMarkdownPages<TLayout>("Pages", options, assembly)` は、これも同じレイアウトでページにする。部品の中の文字も Markdown として読む。Razor のページの一部だけを Markdown にしたいときは、`<MarkdownContent>` で囲む。
 - `SwiboStyle.Ssg.Epub` パッケージの `site.WriteEpubAsync("book.epub", new EpubBook { ... })` は、同じ出力を EPUB 3 の本として書き出す。ページは XHTML のファイルになり、参照は書き換えられ、パッケージ文書と目次は読む順番から作られる。`samples/book/` が、この形で書いた本の見本。詳しくは [docs/design/book.md](docs/design/book.md)。
 - 同じパスの出力が二つあれば、種類が違っていても、ビルドを止めます。
 

@@ -16,7 +16,7 @@
 Book/
 ├── Components/        レイアウトと、コラムなどの部品
 ├── Pages/
-│   ├── xhtml/         本文。chapter-1.md、Column.md.razor、Colophon.razor
+│   ├── xhtml/         本文。chapter-1.md、Column.md.razor（部品を使う Markdown）、Colophon.razor
 │   ├── style/         スタイルシート
 │   └── image/         画像
 └── Program.cs
@@ -24,7 +24,7 @@ Book/
 
 ```csharp
 await using var site = StaticSite.CreateBuilder().Build();
-var chapters = site.MapMarkdownPages<ChapterPage>("Pages", options);
+var chapters = site.MapMarkdownPages<ChapterPage>("Pages", options, typeof(Book).Assembly);
 site.MapPages("/", "Pages/", typeof(Book).Assembly);
 site.MapFiles("/", "Pages", file => !file.EndsWith(".md") && !file.EndsWith(".razor"));
 

@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using Microsoft.AspNetCore.Components;
 
 namespace SwiboStyle.Ssg.Markdown;
@@ -11,6 +12,8 @@ public static class MarkdownPages
 {
     /// <summary>The name of the parameter through which the layout receives the <see cref="MarkdownDocument"/>.</summary>
     public const string DocumentParameter = "Document";
+
+    private const string ComponentExtension = ".md.razor";
 
     /// <summary>
     /// Maps every Markdown file under <paramref name="directory"/> as a page, at the path its place in the directory gives it
@@ -54,6 +57,75 @@ public static class MarkdownPages
             site.MapPage(Page.Create<TLayout>(document.Path.Value, new Dictionary<string, object?> { [DocumentParameter] = document }));
         }
 
+        return documents;
+    }
+
+    /// <summary>
+    /// Maps every Markdown file under <paramref name="directory"/> as a page, and with them the <c>.md.razor</c> files
+    /// of the project under the same directory: Markdown that uses components. Both are rendered by <typeparamref name="TLayout"/>.
+    /// A <c>.md.razor</c> file is compiled into <paramref name="assembly"/>, so it is found there and not on disk.
+    /// Its path ends with its file name in kebab case (<c>Pages/guide/SideNote.md.razor</c> is <c>/guide/side-note/</c>),
+    /// and its title is the <c>title</c> of its front matter, or its file name.
+    /// </summary>
+    /// <typeparam name="TLayout">The component that draws the page around the document.</typeparam>
+    /// <param name="site">The site to add the pages to.</param>
+    /// <param name="directory">The directory to read, relative to the project.</param>
+    /// <param name="options">The notations to read in addition to Markdown, such as ruby.</param>
+    /// <param name="assembly">The assembly of the project, which has the components of the <c>.md.razor</c> files.</param>
+    /// <returns>
+    /// The documents that were mapped, in ordinal order of source path. The <see cref="MarkdownDocument.Html"/> of a
+    /// <c>.md.razor</c> file is empty here; the layout receives the document with it filled in.
+    /// </returns>
+    [RequiresUnreferencedCode("Collects the components of .md.razor files by scanning the types of an assembly, which trimming may have removed.")]
+    public static IReadOnlyList<MarkdownDocument> MapMarkdownPages<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TLayout>(
+        this StaticSite site,
+        string directory,
+        MarkdownOptions options,
+        Assembly assembly)
+        where TLayout : IComponent
+    {
+        ArgumentNullException.ThrowIfNull(assembly);
+        var documents = new List<MarkdownDocument>(site.MapMarkdownPages<TLayout>(directory, options));
+
+        var prefix = directory.Replace('\\', '/').Trim('/') is { Length: > 0 } trimmed && trimmed != "." ? trimmed + "/" : "";
+        foreach (var component in assembly.GetTypes())
+        {
+            if (component.GetCustomAttribute<MarkdownSourceAttribute>() is not { } source
+                || !source.SourceFile.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var relative = source.SourceFile[prefix.Length..];
+            var lastSlash = relative.LastIndexOf('/');
+            var name = relative[(lastSlash + 1)..^ComponentExtension.Length];
+            var path = "/" + relative[..(lastSlash + 1)] + (name == "Index" ? "" : StaticSite.PageName(name) + "/");
+            var metadata = MarkdownMetadata.Split(source.SourceFile, source.FrontMatter).Metadata;
+            var document = new MarkdownDocument(relative, SitePath.Parse(path), metadata.GetString("title") is { Length: > 0 } title ? title : name, "")
+            {
+                Metadata = metadata,
+            };
+
+            documents.Add(document);
+            site.MapPage(
+                Page.Create<TLayout>(path, new Dictionary<string, object?> { [DocumentParameter] = document }),
+                async renderer =>
+                {
+                    RenderFragment body = builder =>
+                    {
+                        builder.OpenComponent(0, component);
+                        builder.CloseComponent();
+                    };
+                    var html = await renderer.RenderFragmentAsync(Page.Create<CascadingValue<MarkdownOptions>>(
+                        path,
+                        new Dictionary<string, object?> { ["Value"] = options, ["IsFixed"] = true, ["ChildContent"] = body }));
+                    return await renderer.RenderAsync(Page.Create<TLayout>(
+                        path,
+                        new Dictionary<string, object?> { [DocumentParameter] = document with { Html = html } }));
+                });
+        }
+
+        documents.Sort((left, right) => string.CompareOrdinal(left.SourceFile, right.SourceFile));
         return documents;
     }
 }

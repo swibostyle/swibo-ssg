@@ -7,7 +7,7 @@ using SwiboStyle.Ssg.Samples.Book.Components;
 var epubFile = args.Length > 0 ? args[0] : "dist/book.epub";
 
 await using var site = StaticSite.CreateBuilder().Build();
-var chapters = site.MapMarkdownPages<ChapterPage>("Pages", Book.Markdown);
+var chapters = site.MapMarkdownPages<ChapterPage>("Pages", Book.Markdown, typeof(Book).Assembly);
 site.MapPages("/", "Pages/", typeof(Book).Assembly);
 site.MapFiles("/", "Pages", file => !file.EndsWith(".md", StringComparison.Ordinal) && !file.EndsWith(".razor", StringComparison.Ordinal));
 
@@ -27,7 +27,6 @@ var files = await site.WriteEpubAsync(epubFile, new EpubBook
     [
         new("/xhtml/cover/", "表紙") { Landmark = "cover", InNavigation = false },
         .. EpubSpineItem.FromDocuments(chapters),
-        new("/xhtml/column/", "コラム　灯りの数えかた"),
         new("/xhtml/colophon/", "奥付"),
     ],
 });
