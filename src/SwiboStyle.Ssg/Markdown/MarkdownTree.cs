@@ -72,18 +72,13 @@ public static class MarkdownTree
 
         var pipeline = Pipelines.GetOrAdd(options, CreatePipeline);
         var (metadata, body) = MarkdownMetadata.Split(sourceFile, markdown);
-        var document = Markdig.Markdown.Parse(body, pipeline);
+        var document = Parse(body, pipeline);
         foreach (var link in document.Descendants<LinkInline>())
         {
             if (link.Url is { } url)
             {
                 link.Url = RewriteLink(sourceFile, url);
             }
-        }
-
-        foreach (var lineBreak in document.Descendants<LineBreakInline>().Where(JoinsUnspacedText).ToList())
-        {
-            lineBreak.Remove();
         }
 
         var title = metadata.GetString("title") is { Length: > 0 } written
@@ -93,6 +88,26 @@ public static class MarkdownTree
                 : System.IO.Path.GetFileNameWithoutExtension(sourceFile);
 
         return new MarkdownDocument(sourceFile, SitePathFor(sourceFile), title, document.ToHtml(pipeline)) { Metadata = metadata };
+    }
+
+    /// <summary>
+    /// Converts Markdown that is not a file of its own, such as the text inside a component. Links are left as written.
+    /// </summary>
+    internal static string ToHtml(string markdown, MarkdownOptions options)
+    {
+        var pipeline = Pipelines.GetOrAdd(options, CreatePipeline);
+        return Parse(markdown, pipeline).ToHtml(pipeline);
+    }
+
+    private static Markdig.Syntax.MarkdownDocument Parse(string markdown, MarkdownPipeline pipeline)
+    {
+        var document = Markdig.Markdown.Parse(markdown, pipeline);
+        foreach (var lineBreak in document.Descendants<LineBreakInline>().Where(JoinsUnspacedText).ToList())
+        {
+            lineBreak.Remove();
+        }
+
+        return document;
     }
 
     /// <summary>The path a Markdown file is served at.</summary>

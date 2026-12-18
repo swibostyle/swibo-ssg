@@ -9,6 +9,7 @@
     <Compile Remove="edge/**" />
     <None Include="edge/SiteEdge.csproj;edge/EdgeExports.cs;edge/global.json" Pack="true" PackagePath="edge/" />
     <None Include="build/SwiboStyle.Ssg.targets" Pack="true" PackagePath="build/;buildTransitive/" />
+    <None Include="build/SwiboStyle.Ssg.Markdown.targets" Pack="true" PackagePath="build/;buildTransitive/" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Markdig" />

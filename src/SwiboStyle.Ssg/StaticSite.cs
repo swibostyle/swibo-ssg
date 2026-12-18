@@ -14,6 +14,9 @@ namespace SwiboStyle.Ssg;
 public sealed class StaticSite : IAsyncDisposable
 {
     private const string IndexClassName = "Index";
+
+    /// <summary>What Razor adds to the class name of a component written in a <c>.md.razor</c> file. It is not part of the route.</summary>
+    private const string MarkdownSuffix = "_md";
     private const string ScanningMessage = "Collects page components by scanning the types of an assembly, which trimming may have removed.";
 
     private readonly PageRenderer _renderer;
@@ -35,7 +38,8 @@ public sealed class StaticSite : IAsyncDisposable
     /// <para>
     /// The location of a component has to agree with each of its routes. The directories, in kebab case, are the first
     /// segments of the route, and none of them is a parameter. A route without parameters then ends with the class name
-    /// in kebab case, or with nothing when the class is named <c>Index</c>. A route with a parameter, or one that ends
+    /// in kebab case, or with nothing when the class is named <c>Index</c>. The <c>.md</c> of a <c>.md.razor</c> file
+    /// is not part of the name. A route with a parameter, or one that ends
     /// in a file name such as <c>/404.html</c>, is free in the rest.
     /// </para>
     /// <para>
@@ -98,6 +102,17 @@ public sealed class StaticSite : IAsyncDisposable
         _mappings.Add(() => [PageOutput(page)]);
         return this;
     }
+
+    /// <summary>Maps a page whose document is made by a function instead of by rendering the page's component directly.</summary>
+    internal StaticSite MapPage(Page page, Func<PageRenderer, Task<string>> render)
+    {
+        var output = new Output(SiteRoute.ForPage(page), Handler: async _ => SiteContent.FromText(await render(_renderer)));
+        _mappings.Add(() => [output]);
+        return this;
+    }
+
+    /// <summary>The name of a page in its path, from the name of its class or file.</summary>
+    internal static string PageName(string name) => ToKebabCase(name);
 
     /// <summary>Maps a generated output: a function that makes the content served at a path.</summary>
     /// <param name="path">The path, such as <c>/sitemap.xml</c>.</param>
@@ -237,7 +252,8 @@ public sealed class StaticSite : IAsyncDisposable
             return;
         }
 
-        var expected = component.Name == IndexClassName ? directoryPath : directoryPath + ToKebabCase(component.Name) + "/";
+        var name = component.Name.EndsWith(MarkdownSuffix, StringComparison.Ordinal) ? component.Name[..^MarkdownSuffix.Length] : component.Name;
+        var expected = name == IndexClassName ? directoryPath : directoryPath + ToKebabCase(name) + "/";
         if (RoutePattern.DirectoryForm(template) != expected)
         {
             throw new InvalidOperationException(

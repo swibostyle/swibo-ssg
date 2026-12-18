@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>SwiboStyle.Ssg.Epub</RootNamespace>
+    <PackageId>SwiboStyle.Ssg.Epub</PackageId>
+    <Description>Writes a site made with SwiboStyle.Ssg as an EPUB 3 book: pages become XHTML content documents, and the package document and the navigation document are made from the book's description. Experimental and unsupported.</Description>
+    <PackageTags>static-site-generator;epub;ebook</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SwiboStyle.Ssg/SwiboStyle.Ssg.csproj" />
+  </ItemGroup>
+</Project>

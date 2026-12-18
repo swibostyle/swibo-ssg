@@ -44,6 +44,9 @@ jobs:
         run: dotnet pack SwiboStyle.Ssg.slnx -c Release --no-build --output packages
       - name: Generate site
         run: dotnet run --project site -c Release --no-build
+      - name: Write the sample book
+        working-directory: samples/book
+        run: dotnet run -c Release --no-build -- "$RUNNER_TEMP/book.epub"
 
   edge:
     runs-on: ubuntu-latest

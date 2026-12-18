@@ -1,0 +1,289 @@
+using System.IO.Compression;
+using System.Text;
+using System.Xml.Linq;
+
+namespace SwiboStyle.Ssg.Epub;
+
+/// <summary>Writes a site as an EPUB 3 book.</summary>
+public static class EpubWriter
+{
+    private const string PackageDocument = "package.opf";
+    private const string NavigationDocument = "nav.xhtml";
+    private static readonly XNamespace Opf = "http://www.idpf.org/2007/opf";
+    private static readonly XNamespace Dc = "http://purl.org/dc/elements/1.1/";
+    private static readonly XNamespace Container = "urn:oasis:names:tc:opendocument:xmlns:container";
+    private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
+
+    private static readonly Dictionary<string, string> MediaTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".xhtml"] = "application/xhtml+xml",
+        [".css"] = "text/css",
+        [".png"] = "image/png",
+        [".jpg"] = "image/jpeg",
+        [".jpeg"] = "image/jpeg",
+        [".gif"] = "image/gif",
+        [".svg"] = "image/svg+xml",
+        [".webp"] = "image/webp",
+        [".otf"] = "font/otf",
+        [".ttf"] = "font/ttf",
+        [".woff"] = "font/woff",
+        [".woff2"] = "font/woff2",
+        [".js"] = "text/javascript",
+        [".mp3"] = "audio/mpeg",
+        [".m4a"] = "audio/mp4",
+        [".mp4"] = "video/mp4",
+    };
+
+    /// <summary>
+    /// Writes every output of <paramref name="site"/> into one EPUB file. Pages become XHTML content documents:
+    /// a page served at <c>/chapter/</c> is the file <c>chapter.xhtml</c>, and references between outputs are rewritten to match.
+    /// The package document and the navigation document are made from <paramref name="book"/>.
+    /// </summary>
+    /// <param name="site">The site whose outputs make the book.</param>
+    /// <param name="epubFile">The file to write. An existing file is replaced.</param>
+    /// <param name="book">The description of the book and its reading order.</param>
+    /// <returns>The files in the book, in the order of the package.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// A page is not well-formed XML, a reference leads to nothing in the book, a file has a type a book does not hold,
+    /// the reading order names a page the site does not have, or the book has no page.
+    /// </exception>
+    public static async Task<IReadOnlyList<string>> WriteEpubAsync(this StaticSite site, string epubFile, EpubBook book)
+    {
+        ArgumentNullException.ThrowIfNull(site);
+        ArgumentException.ThrowIfNullOrEmpty(epubFile);
+        ArgumentNullException.ThrowIfNull(book);
+
+        var staging = Directory.CreateTempSubdirectory("swibo-epub-");
+        try
+        {
+            var written = await site.GenerateAsync(staging.FullName);
+            var entries = Assemble(staging.FullName, written, book);
+            var modified = (book.Modified ?? DateTimeOffset.UtcNow).ToUniversalTime();
+
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(epubFile))!);
+            await using var stream = new FileStream(epubFile, FileMode.Create, FileAccess.ReadWrite);
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Create);
+            foreach (var (name, content) in entries)
+            {
+                var entry = archive.CreateEntry(name, name == "mimetype" ? CompressionLevel.NoCompression : CompressionLevel.Optimal);
+                entry.LastWriteTime = modified;
+                await using var target = entry.Open();
+                await target.WriteAsync(content);
+            }
+
+            return entries.Select(entry => entry.Name).ToList();
+        }
+        finally
+        {
+            staging.Delete(recursive: true);
+        }
+    }
+
+    private static List<(string Name, byte[] Content)> Assemble(string staging, IReadOnlyList<string> written, EpubBook book)
+    {
+        var bookFiles = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var file in written)
+        {
+            var bookFile = EpubPaths.ForFile(file);
+            if (bookFile is PackageDocument or NavigationDocument || bookFiles.ContainsValue(bookFile))
+            {
+                throw new InvalidOperationException($"More than one output of the site becomes '{bookFile}' in the book.");
+            }
+
+            bookFiles.Add(file, bookFile);
+        }
+
+        var items = new List<Item>();
+        foreach (var file in written)
+        {
+            var bookFile = bookFiles[file];
+            if (!MediaTypes.TryGetValue(Path.GetExtension(bookFile), out var mediaType))
+            {
+                throw new InvalidOperationException($"{file}: a book does not hold files of this type. Leave it out of the site, or use a type a reading system knows.");
+            }
+
+            var source = Path.Combine(staging, file.Replace('/', Path.DirectorySeparatorChar));
+            if (EpubPaths.IsPage(file))
+            {
+                var converted = XhtmlDocument.Convert(File.ReadAllText(source), file, bookFile, bookFiles.GetValueOrDefault);
+                items.Add(new Item(bookFile, mediaType, converted.Content, [.. converted.Properties], IsPage: true));
+            }
+            else
+            {
+                items.Add(new Item(bookFile, mediaType, File.ReadAllBytes(source), [], IsPage: false));
+            }
+        }
+
+        var spine = OrderPages(items, book, bookFiles);
+        if (spine.Count == 0)
+        {
+            throw new InvalidOperationException("The book has no page.");
+        }
+
+        var cover = FindCover(items, book, bookFiles);
+        cover?.Properties.Add("cover-image");
+        var navigation = new Item(NavigationDocument, MediaTypes[".xhtml"], Navigation(book, spine), ["nav"], IsPage: false);
+        var manifest = items.Append(navigation).ToList();
+        for (var index = 0; index < manifest.Count; index++)
+        {
+            manifest[index].Id = $"item-{index + 1:D4}";
+        }
+
+        var root = book.ContentDirectory.Trim('/');
+        var prefix = root.Length == 0 ? "" : root + "/";
+        var entries = new List<(string, byte[])>
+        {
+            ("mimetype", Encoding.ASCII.GetBytes("application/epub+zip")),
+            ("META-INF/container.xml", Xml(new XElement(
+                Container + "container",
+                new XAttribute("version", "1.0"),
+                new XElement(
+                    Container + "rootfiles",
+                    new XElement(
+                        Container + "rootfile",
+                        new XAttribute("full-path", prefix + PackageDocument),
+                        new XAttribute("media-type", "application/oebps-package+xml")))))),
+            (prefix + PackageDocument, Xml(Package(book, manifest, spine, cover))),
+        };
+        entries.AddRange(manifest.Select(item => (prefix + item.File, item.Content)));
+        return entries;
+    }
+
+    private static List<(Item Item, EpubSpineItem? Listed)> OrderPages(List<Item> items, EpubBook book, Dictionary<string, string> bookFiles)
+    {
+        var pages = items.Where(item => item.IsPage).ToDictionary(item => item.File, StringComparer.Ordinal);
+        var spine = new List<(Item, EpubSpineItem?)>();
+        foreach (var listed in book.Spine)
+        {
+            var file = EpubPaths.FileForAddress(listed.Path);
+            if (!bookFiles.TryGetValue(file, out var bookFile) || !pages.Remove(bookFile, out var page))
+            {
+                throw new InvalidOperationException($"The reading order names '{listed.Path}', which is not a page of the site, or is named twice.");
+            }
+
+            spine.Add((page, listed));
+        }
+
+        spine.AddRange(items.Where(item => pages.ContainsKey(item.File)).Select(item => (item, (EpubSpineItem?)null)));
+        return spine;
+    }
+
+    private static Item? FindCover(List<Item> items, EpubBook book, Dictionary<string, string> bookFiles)
+    {
+        if (book.CoverImage is not { } path)
+        {
+            return null;
+        }
+
+        return bookFiles.TryGetValue(EpubPaths.FileForAddress(path), out var bookFile)
+            && items.Find(item => item.File == bookFile) is { IsPage: false } cover
+            && cover.MediaType.StartsWith("image/", StringComparison.Ordinal)
+                ? cover
+                : throw new InvalidOperationException($"The cover image '{path}' is not an image of the site.");
+    }
+
+    private static XElement Package(EpubBook book, List<Item> manifest, List<(Item Item, EpubSpineItem? Listed)> spine, Item? cover)
+    {
+        var modified = (book.Modified ?? DateTimeOffset.UtcNow).ToUniversalTime();
+        var metadata = new XElement(
+            Opf + "metadata",
+            new XAttribute(XNamespace.Xmlns + "dc", Dc.NamespaceName),
+            new XElement(Dc + "identifier", new XAttribute("id", "book-id"), book.Identifier),
+            new XElement(Dc + "title", book.Title),
+            new XElement(Dc + "language", book.Language),
+            book.Authors.Select(author => new XElement(Dc + "creator", author)),
+            book.Publisher is null ? null : new XElement(Dc + "publisher", book.Publisher),
+            new XElement(Opf + "meta", new XAttribute("property", "dcterms:modified"), modified.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture)),
+            cover is null ? null : new XElement(Opf + "meta", new XAttribute("name", "cover"), new XAttribute("content", cover.Id)),
+            book.PrimaryWritingMode is null ? null : new XElement(Opf + "meta", new XAttribute("name", "primary-writing-mode"), new XAttribute("content", book.PrimaryWritingMode)));
+
+        return new XElement(
+            Opf + "package",
+            new XAttribute("version", "3.0"),
+            new XAttribute("unique-identifier", "book-id"),
+            new XAttribute(XNamespace.Xml + "lang", book.Language),
+            metadata,
+            new XElement(
+                Opf + "manifest",
+                manifest.Select(item => new XElement(
+                    Opf + "item",
+                    new XAttribute("id", item.Id),
+                    new XAttribute("href", item.File),
+                    new XAttribute("media-type", item.MediaType),
+                    item.Properties.Count == 0 ? null : new XAttribute("properties", string.Join(' ', item.Properties))))),
+            new XElement(
+                Opf + "spine",
+                book.PageProgression switch
+                {
+                    EpubPageProgression.LeftToRight => new XAttribute("page-progression-direction", "ltr"),
+                    EpubPageProgression.RightToLeft => new XAttribute("page-progression-direction", "rtl"),
+                    _ => null,
+                },
+                spine.Select(entry => new XElement(
+                    Opf + "itemref",
+                    new XAttribute("idref", entry.Item.Id),
+                    entry.Listed is { Linear: false } ? new XAttribute("linear", "no") : null,
+                    entry.Listed?.Properties is { Length: > 0 } properties ? new XAttribute("properties", properties) : null))));
+    }
+
+    private static byte[] Navigation(EpubBook book, List<(Item Item, EpubSpineItem? Listed)> spine)
+    {
+        var xhtml = XhtmlDocument.Xhtml;
+        var type = XhtmlDocument.Ops + "type";
+        var listed = spine.Where(entry => entry.Listed is not null).Select(entry => (entry.Item, Listed: entry.Listed!)).ToList();
+        var contents = listed.Where(entry => entry.Listed.InNavigation).ToList();
+        if (contents.Count == 0)
+        {
+            contents = listed.Count > 0 ? listed : [(spine[0].Item, new EpubSpineItem("/", book.Title))];
+        }
+
+        var landmarks = listed.Where(entry => entry.Listed.Landmark is { Length: > 0 }).ToList();
+        var document = new XElement(
+            xhtml + "html",
+            new XAttribute(XNamespace.Xmlns + "epub", XhtmlDocument.Ops.NamespaceName),
+            new XAttribute("lang", book.Language),
+            new XAttribute(XNamespace.Xml + "lang", book.Language),
+            new XElement(
+                xhtml + "head",
+                new XElement(xhtml + "meta", new XAttribute("charset", "UTF-8")),
+                new XElement(xhtml + "title", book.ContentsTitle)),
+            new XElement(
+                xhtml + "body",
+                new XElement(
+                    xhtml + "nav",
+                    new XAttribute(type, "toc"),
+                    new XAttribute("id", "toc"),
+                    new XElement(xhtml + "h1", book.ContentsTitle),
+                    new XElement(
+                        xhtml + "ol",
+                        contents.Select(entry => new XElement(
+                            xhtml + "li",
+                            new XElement(xhtml + "a", new XAttribute("href", entry.Item.File), entry.Listed.Title))))),
+                landmarks.Count == 0
+                    ? null
+                    : new XElement(
+                        xhtml + "nav",
+                        new XAttribute(type, "landmarks"),
+                        new XAttribute("id", "landmarks"),
+                        new XAttribute("hidden", "hidden"),
+                        new XElement(
+                            xhtml + "ol",
+                            landmarks.Select(entry => new XElement(
+                                xhtml + "li",
+                                new XElement(
+                                    xhtml + "a",
+                                    new XAttribute(type, entry.Listed.Landmark!),
+                                    new XAttribute("href", entry.Item.File),
+                                    entry.Listed.Title)))))));
+
+        return Utf8.GetBytes("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html>\n" + document.ToString(SaveOptions.DisableFormatting) + "\n");
+    }
+
+    private static byte[] Xml(XElement root)
+        => Utf8.GetBytes("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + root + "\n");
+
+    private sealed record Item(string File, string MediaType, byte[] Content, List<string> Properties, bool IsPage)
+    {
+        public string Id { get; set; } = "";
+    }
+}
