@@ -200,6 +200,11 @@ public static class MarkdownTree
             .UsePipeTables()
             .UseGenericAttributes()
             .UseAutoIdentifiers(AutoIdentifierOptions.GitHub);
+        if (options.HardLineBreaks)
+        {
+            builder.UseSoftlineBreakAsHardlineBreak();
+        }
+
         if (options.Ruby || options.DoubleBracketEmphasis)
         {
             builder.Extensions.AddIfNotAlready(new BracketNotation(options));

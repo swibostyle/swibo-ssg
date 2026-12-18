@@ -112,6 +112,30 @@ public sealed class MarkdownPagesTests : IDisposable
             "<!DOCTYPE html>\n<title>Home</title><body class=\"cover\"><p>See the <a href=\"/guide/start/\">guide</a>.</p>\n</body>",
             File.ReadAllText(Path.Combine(output, "index.html")));
     }
+
+    [Theory]
+    [InlineData(null, new[] { "/both/", "/not-print/" })]
+    [InlineData("epub", new[] { "/both/", "/epub-only/", "/not-print/", "/several/" })]
+    [InlineData("PRINT", new[] { "/both/", "/print-only/", "/several/" })]
+    public async Task MapsOnlyTheFilesThatAreForTheTargetOfTheSite(string? target, string[] expectedPaths)
+    {
+        var pages = Path.Combine(_directory, "Pages");
+        Directory.CreateDirectory(pages);
+        File.WriteAllText(Path.Combine(pages, "both.md"), "Both\n");
+        File.WriteAllText(Path.Combine(pages, "epub-only.md"), "---\nincludeIf: epub\n---\nEPUB\n");
+        File.WriteAllText(Path.Combine(pages, "print-only.md"), "---\nincludeIf: print\n---\nPrint\n");
+        File.WriteAllText(Path.Combine(pages, "not-print.md"), "---\nexcludeIf: print\n---\nNot print\n");
+        File.WriteAllText(Path.Combine(pages, "several.md"), "---\nincludeIf: [epub, print]\n---\nSeveral\n");
+        var builder = StaticSite.CreateBuilder();
+        builder.Target = target;
+        await using var site = builder.Build();
+
+        var documents = site.MapMarkdownPages<MarkdownLayout>(pages);
+        var written = await site.GenerateAsync(Path.Combine(_directory, "dist"));
+
+        Assert.Equal(expectedPaths, documents.Select(document => document.Path.Value));
+        Assert.Equal(expectedPaths.Length, written.Count);
+    }
 }
 
 public sealed class MarkdownLayout : ComponentBase

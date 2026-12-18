@@ -47,6 +47,9 @@ jobs:
       - name: Write the sample book
         working-directory: samples/book
         run: dotnet run -c Release --no-build -- "$RUNNER_TEMP/book.epub"
+      - name: Write the sample book for print
+        working-directory: samples/book
+        run: dotnet run -c Print -- "$RUNNER_TEMP/book-print.epub"
 
   edge:
     runs-on: ubuntu-latest

@@ -154,3 +154,17 @@ namespace SwiboStyle.Ssg.Tests.MarkdownRazorPages.Notes
     [Route("/notes/side-note/")]
     public sealed class SideNote_md : ComponentBase;
 }
+
+namespace SwiboStyle.Ssg.Tests.TargetPages
+{
+    [Route("/always/")]
+    public sealed class Always : ComponentBase;
+
+    [Route("/epub-only/")]
+    [IncludeIf("epub")]
+    public sealed class EpubOnly : ComponentBase;
+
+    [Route("/not-print/")]
+    [ExcludeIf("print")]
+    public sealed class NotPrint : ComponentBase;
+}
