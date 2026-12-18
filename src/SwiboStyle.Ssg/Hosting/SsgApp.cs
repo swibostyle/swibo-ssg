@@ -74,7 +74,7 @@ public sealed class SsgApp
         }
 
         var command = SiteCommand.Parse(args);
-        return new(command, command.ReadsSiteData ? SiteDataFile.Parse(File.ReadAllBytes(command.SiteDataFile)) : new());
+        return new(command, command.ReadsSiteData && File.Exists(command.SiteDataFile) ? SiteDataFile.Parse(File.ReadAllBytes(command.SiteDataFile)) : new());
     }
 
     /// <summary>

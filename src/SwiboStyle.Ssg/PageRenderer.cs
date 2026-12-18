@@ -49,16 +49,10 @@ public sealed class PageRenderer : IAsyncDisposable
     /// Each page gets its own service scope and component tree. Both are disposed before this method returns,
     /// so memory does not grow with the number of pages rendered.
     /// </remarks>
-    public Task<string> RenderAsync(Page page) => RenderAsync(page, host: null);
-
-    /// <summary>Renders a page whose components may inject <see cref="HostCalls"/> and await them, as <see cref="RenderAsync(Page)"/> does.</summary>
-    /// <param name="page">The page.</param>
-    /// <param name="host">Performs the host calls of the components. Without one, a component that injects <see cref="HostCalls"/> fails.</param>
-    public async Task<string> RenderAsync(Page page, HostCalls? host)
+    public async Task<string> RenderAsync(Page page)
     {
         ArgumentNullException.ThrowIfNull(page);
         await using var scope = _services.CreateAsyncScope();
-        scope.ServiceProvider.GetRequiredService<PageHost>().Calls = host;
         await using var renderer = new HtmlRenderer(scope.ServiceProvider, _services.GetRequiredService<ILoggerFactory>());
         return await renderer.Dispatcher.InvokeAsync(async () =>
         {
