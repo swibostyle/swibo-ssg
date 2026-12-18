@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Reflection;
-using System.Runtime.ExceptionServices;
 
 namespace SwiboStyle.Ssg.Forms;
 
@@ -22,8 +21,17 @@ internal static class EndpointBinder
     /// <param name="kind">What the handler answers, which decides what it may take and return.</param>
     /// <param name="takesJson">Whether the handler takes the body as JSON instead of a form.</param>
     public static EndpointDelegate Bind(RoutePattern pattern, Delegate handler, EndpointKind kind, out bool takesJson)
+        => Bind(pattern, handler.Method, () => handler.Target, kind, out takesJson);
+
+    /// <summary>Binds a method of a handler class.</summary>
+    /// <param name="pattern">The route the method answers.</param>
+    /// <param name="method">The method as it was written.</param>
+    /// <param name="target">Gives the object the method is called on, for each request. It gives <see langword="null"/> for a static method.</param>
+    /// <param name="kind">What the method answers, which decides what it may take and return.</param>
+    /// <param name="takesJson">Whether the method takes the body as JSON instead of a form.</param>
+    public static EndpointDelegate Bind(RoutePattern pattern, MethodInfo method, Func<object?> target, EndpointKind kind, out bool takesJson)
     {
-        var method = handler.Method;
+        const string handler = "handler";
         var returns = method.ReturnType;
         if (kind == EndpointKind.Task)
         {
@@ -31,14 +39,14 @@ internal static class EndpointBinder
             {
                 throw new ArgumentException(
                     $"The task at '{pattern}' returns {returns}. A task returns Task, ValueTask or nothing: no one is waiting for an answer.",
-                    nameof(handler));
+                    handler);
             }
         }
         else if (!typeof(IResult).IsAssignableFrom(returns) && returns != typeof(Task<IResult>) && returns != typeof(ValueTask<IResult>))
         {
             throw new ArgumentException(
                 $"The handler of '{pattern}' returns {returns}. A handler returns IResult, Task<IResult> or ValueTask<IResult>; create the result with Results.",
-                nameof(handler));
+                handler);
         }
 
         var parameters = method.GetParameters();
@@ -47,7 +55,7 @@ internal static class EndpointBinder
         {
             throw new ArgumentException(
                 $"The handler of '{pattern}' takes both {nameof(FormFields)} and {nameof(JsonBody)}. A request has one body: a form or JSON.",
-                nameof(handler));
+                handler);
         }
 
         var sources = parameters.Select(parameter => SourceOf(pattern, parameter, kind)).ToArray();
@@ -63,7 +71,7 @@ internal static class EndpointBinder
                 }
             }
 
-            return Invoke(pattern, handler, arguments);
+            return Invoke(pattern, method, target(), arguments);
         };
     }
 
@@ -139,18 +147,9 @@ internal static class EndpointBinder
         return null;
     }
 
-    private static ValueTask<IResult> Invoke(RoutePattern pattern, Delegate handler, object?[] arguments)
+    private static ValueTask<IResult> Invoke(RoutePattern pattern, MethodInfo method, object? target, object?[] arguments)
     {
-        object? returned;
-        try
-        {
-            returned = handler.DynamicInvoke(arguments);
-        }
-        catch (TargetInvocationException exception) when (exception.InnerException is { } thrown)
-        {
-            ExceptionDispatchInfo.Capture(thrown).Throw();
-            throw;
-        }
+        var returned = method.Invoke(target, BindingFlags.DoNotWrapExceptions, binder: null, arguments, culture: null);
 
         return returned switch
         {
@@ -159,7 +158,7 @@ internal static class EndpointBinder
             ValueTask<IResult> task => task,
             Task task => new(Finish(task)),
             ValueTask task => new(Finish(task.AsTask())),
-            null when handler.Method.ReturnType == typeof(void) => new(Finished),
+            null when method.ReturnType == typeof(void) => new(Finished),
             _ => throw new InvalidOperationException($"The handler of '{pattern}' returned no result."),
         };
     }

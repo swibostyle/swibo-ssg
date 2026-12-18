@@ -298,7 +298,7 @@ public class FormTests
         Assert.Equal(new ResponseResult(204, null, null, null), Results.StatusCode(204));
         Assert.Equal(
             new ResponseResult(200, "application/json; charset=utf-8", null, """{"Name":"Aoi","Previous":null}"""),
-            Results.Json(new SwiboStyle.Ssg.Docs.FormDemoGreeting("Aoi", null), TestJson.Default.FormDemoGreeting));
+            Results.Json(new SwiboStyle.Ssg.Docs.Pages.FormGreeting("Aoi", null), TestJson.Default.FormGreeting));
         Assert.Throws<ArgumentOutOfRangeException>(() => Results.StatusCode(99));
         Assert.Throws<ArgumentOutOfRangeException>(() => Results.Text("", statusCode: 600));
     }
@@ -381,5 +381,5 @@ public sealed class EchoPage : ComponentBase
     }
 }
 
-[System.Text.Json.Serialization.JsonSerializable(typeof(SwiboStyle.Ssg.Docs.FormDemoGreeting))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(SwiboStyle.Ssg.Docs.Pages.FormGreeting))]
 internal sealed partial class TestJson : System.Text.Json.Serialization.JsonSerializerContext;

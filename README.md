@@ -37,7 +37,7 @@ dotnet test   SwiboStyle.Ssg.slnx
 dotnet format SwiboStyle.Ssg.slnx --verify-no-changes
 ```
 
-The edge host in `site/SwiboStyle.Ssg.Docs.Edge/` is not part of the solution. It alone needs a preview .NET SDK, pinned by the `global.json` in that directory, and the WASI SDK. `scripts/build-site.sh` installs both when they are missing.
+The rendering module of the documentation site is built by `dotnet publish site`, from a project that the build generates under `site/obj/`. It alone needs a preview .NET SDK, pinned by `src/SwiboStyle.Ssg/edge/global.json`, and the WASI SDK. `scripts/build-site.sh` installs both when they are missing.
 
 | Directory | Contents |
 | --- | --- |
@@ -45,7 +45,7 @@ The edge host in `site/SwiboStyle.Ssg.Docs.Edge/` is not part of the solution. I
 | `src/SwiboStyle.Ssg.Cloudflare/` | What a site needs to be served by Cloudflare Workers: the redirect and header files, and the Worker scripts |
 | `tests/` | Tests for the core |
 | `docs/` | Documentation, written in Markdown (in Japanese) |
-| `site/` | The documentation site: layout components, a program that turns `docs/` into static files, and the edge host (a WebAssembly module and the entry of its Worker) |
+| `site/` | The documentation site, as one project: its pages and components, the `Program.cs` that describes it, and the entry of its Worker |
 
 ## Defining a site
 
@@ -81,8 +81,11 @@ site.MapCloudflareHeaders([new("/images/*", "Cache-Control", "public, max-age=86
 ```
 
 - Both files are checked before they are written, because the platform silently skips a line it cannot read.
-- Building a project that references the package copies the scripts of a Worker that renders pages on demand to `swibo-ssg-worker/` in the build output. The MSBuild property `SwiboSsgWorkerScriptsDirectory` chooses another directory. The Worker script of the site imports `on-demand.js` from there; `site/worker/index.js` is an example.
-- The WebAssembly module that such a Worker loads is built by each site, as `site/SwiboStyle.Ssg.Docs.Edge/` does.
+- Building a project that references the package copies the scripts of a Worker that renders pages on demand to `swibo-ssg-worker/` in the build output. The MSBuild property `SwiboSsgWorkerScriptsDirectory` chooses another directory. The Worker script of a site that writes its own entry imports `on-demand.js` from there.
+- The WebAssembly module that such a Worker loads is built by each site. A site described with `SsgApp` in one `Program.cs` gets it from `dotnet publish`: the package generates the project of the module next to the build output and builds it with the preview SDK. `site/` is an example, and [docs/design/single-project.md](docs/design/single-project.md) (in Japanese) has the reasons.
+- A handler can be a class: `[Route("/contact/")]` on it, the method names of Razor Pages (`OnGet`, `OnPostAsync`), and `site.OnDemand.MapHandler<ContactHandler>()`. `form.Bind<ContactInput>()` reads a form into a type and validates it with the attributes of `System.ComponentModel.DataAnnotations` on its properties.
+- For such a site, the build also writes the entry script of the Worker (`worker/index.js`) and copies the scripts next to it, so the site writes no JavaScript. `SwiboSsgWriteWorkerEntry=false` turns that off.
+- The components of a page rendered on request can inject `HostCalls` and await it in `OnParametersSetAsync` or `OnInitializedAsync`, to get their data from the host before the page is rendered.
 - The same Worker accepts the forms a site declares with `OnDemandRouter.MapPost`. The handler is C# in the module, written like a handler of ASP.NET Core's minimal APIs; it awaits requests that the Worker sends on its behalf and names secrets without reading them. The reasons are in [docs/design/forms.md](docs/design/forms.md) (in Japanese).
 - A page can wait for its host before it is rendered (`MapGet`): its handler awaits a query on a D1 database, a request, a Workers AI model or a write to an R2 bucket, all named by their bindings. `MapPost` handlers that take a `JsonBody` accept JSON, `HostCalls.MatchesAsync` lets the Worker compare the bearer token of a request with a secret, and `MapTask` declares work that a handler starts with `StartTaskAsync` and that runs after the response was sent.
 - `CloudflareWorkerRoutes.Write` writes the route manifest the Worker reads and stops the build when `assets.run_worker_first` of the Wrangler file lists other paths than the routes of the site.
@@ -93,7 +96,7 @@ The reasons are in [docs/design/hosting.md](docs/design/hosting.md) (in Japanese
 
 Two NuGet packages are published on GitHub Packages, at `https://nuget.pkg.github.com/swibostyle/index.json`: `SwiboStyle.Ssg`, the rendering core, and `SwiboStyle.Ssg.Cloudflare`. They share one version. GitHub Packages asks for a token even to read a public package.
 
-A version is published by pushing a tag named `v` followed by the `Version` in `src/Directory.Build.props`, such as `v0.5.1`. Versions below 1.0 may break compatibility at any time.
+A version is published by pushing a tag named `v` followed by the `Version` in `src/Directory.Build.props`, such as `v0.6.0`. Versions below 1.0 may break compatibility at any time.
 
 ## The documentation site
 

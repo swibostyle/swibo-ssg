@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using Microsoft.AspNetCore.Components;
 using SwiboStyle.Ssg.Forms;
 
@@ -122,6 +123,64 @@ public sealed class OnDemandRouter : IOnDemandSite, IFormSite, IEndpointSite
         _forms.Add((ParseNew(pattern, _forms.Select(form => form.Pattern)), handler, takesJson));
         return this;
     }
+
+    /// <summary>
+    /// Adds what a handler class answers, at the routes its <c>[Route]</c> attributes declare, like a page model of Razor Pages:
+    /// its method <c>OnGet</c> or <c>OnGetAsync</c> answers a request for a page, and <c>OnPost</c> or <c>OnPostAsync</c> a submission.
+    /// </summary>
+    /// <typeparam name="THandler">
+    /// A class with a public constructor without parameters. An object of it is created for each request.
+    /// The methods are bound like the handlers of <see cref="MapGet(string, Delegate)"/> and <see cref="MapPost(string, Delegate)"/>, and may be static.
+    /// </typeparam>
+    /// <exception cref="ArgumentException">
+    /// The class has no <c>[Route]</c> attribute or none of those methods, a route is invalid or already mapped, or a method cannot be bound.
+    /// </exception>
+    /// <remarks>
+    /// The attribute is the one a <c>@page</c> directive produces. A class without <c>OnGet</c> leaves the page at its route to a component,
+    /// mapped on demand or written at build time.
+    /// </remarks>
+    public OnDemandRouter MapHandler<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] THandler>()
+        where THandler : class, new()
+    {
+        var get = HandlerMethod(typeof(THandler), "OnGet");
+        var post = HandlerMethod(typeof(THandler), "OnPost");
+        if (get is null && post is null)
+        {
+            throw new ArgumentException($"{typeof(THandler)} has no public method named OnGet, OnGetAsync, OnPost or OnPostAsync.", nameof(THandler));
+        }
+
+        foreach (var template in RoutePattern.DeclaredBy(typeof(THandler)))
+        {
+            if (get is not null)
+            {
+                var parsed = ParseNew(RoutePattern.DirectoryForm(template), _routes.Select(route => route.Pattern));
+                _routes.Add((parsed, EndpointBinder.Bind(parsed, get, TargetOf<THandler>(get), EndpointKind.Get, out _)));
+            }
+
+            if (post is not null)
+            {
+                var parsed = ParseNew(RoutePattern.DirectoryForm(template), _forms.Select(form => form.Pattern));
+                _forms.Add((parsed, EndpointBinder.Bind(parsed, post, TargetOf<THandler>(post), EndpointKind.Post, out var takesJson), takesJson));
+            }
+        }
+
+        return this;
+    }
+
+    private static MethodInfo? HandlerMethod(
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] Type handler, string name)
+    {
+        var found = handler.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static)
+            .Where(method => method.Name == name || method.Name == name + "Async")
+            .ToList();
+        return found.Count <= 1
+            ? found.SingleOrDefault()
+            : throw new ArgumentException($"{handler} has more than one method named {name} or {name}Async.", nameof(handler));
+    }
+
+    private static Func<object?> TargetOf<THandler>(MethodInfo method)
+        where THandler : class, new()
+        => method.IsStatic ? () => null : () => new THandler();
 
     /// <summary>
     /// Adds a task: work that a handler starts with <see cref="HostCalls.StartTaskAsync"/>, and that the host runs after the answer has been sent.

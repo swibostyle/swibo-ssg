@@ -1,0 +1,10 @@
+<DocsLayout Title="@Document.Title" CurrentPath="@Document.Path.Value">
+  <article>
+    @((MarkupString)Document.Html)
+  </article>
+</DocsLayout>
+
+@code {
+    [Parameter, EditorRequired]
+    public MarkdownDocument Document { get; set; } = default!;
+}

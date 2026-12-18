@@ -37,7 +37,7 @@ dotnet test   SwiboStyle.Ssg.slnx
 dotnet format SwiboStyle.Ssg.slnx --verify-no-changes
 ```
 
-`site/SwiboStyle.Ssg.Docs.Edge/` のエッジ用のホストは、ソリューションに含めていません。ここだけが、プレビュー版の .NET SDK（そのディレクトリの `global.json` で固定）と WASI SDK を必要とします。どちらも、無ければ `scripts/build-site.sh` が入れます。
+文書のサイトの描画用のモジュールは、`dotnet publish site` が作ります。プロジェクトは、ビルドが `site/obj/` の中に作ります。ここだけが、プレビュー版の .NET SDK（`src/SwiboStyle.Ssg/edge/global.json` で固定）と WASI SDK を必要とします。どちらも、無ければ `scripts/build-site.sh` が入れます。
 
 | ディレクトリ | 内容 |
 | --- | --- |
@@ -45,7 +45,7 @@ dotnet format SwiboStyle.Ssg.slnx --verify-no-changes
 | `src/SwiboStyle.Ssg.Cloudflare/` | Cloudflare Workers に載せるためのもの。転送とヘッダーのファイルの書き出しと、Worker のスクリプト |
 | `tests/` | 中核のテスト |
 | `docs/` | 文書（Markdown） |
-| `site/` | 文書のサイト。レイアウトのコンポーネント、`docs/` を静的なファイルにするプログラム、エッジ用のホスト（WebAssembly のモジュールと、その Worker の入口） |
+| `site/` | 文書のサイト。1 つのプロジェクトで、ページと部品、サイトを記述する `Program.cs`、Worker の入口を持つ |
 
 ## サイトの定義
 
@@ -81,8 +81,11 @@ site.MapCloudflareHeaders([new("/images/*", "Cache-Control", "public, max-age=86
 ```
 
 - どちらのファイルも、書き出す前に検査します。読めない行を、基盤が黙って読み飛ばすためです。
-- パッケージを参照したプロジェクトをビルドすると、求められたときに描画する Worker のスクリプトが、ビルドの成果物の `swibo-ssg-worker/` に複写されます。MSBuild のプロパティ `SwiboSsgWorkerScriptsDirectory` で、別のディレクトリにできます。サイトの Worker のスクリプトは、そこから `on-demand.js` を読み込みます。`site/worker/index.js` がその例です。
-- その Worker が読み込む WebAssembly のモジュールは、サイトごとに作ります。`site/SwiboStyle.Ssg.Docs.Edge/` がその例です。
+- パッケージを参照したプロジェクトをビルドすると、求められたときに描画する Worker のスクリプトが、ビルドの成果物の `swibo-ssg-worker/` に複写されます。MSBuild のプロパティ `SwiboSsgWorkerScriptsDirectory` で、別のディレクトリにできます。入口を自分で書くサイトの Worker のスクリプトは、そこから `on-demand.js` を読み込みます。
+- その Worker が読み込む WebAssembly のモジュールは、サイトごとに作ります。`SsgApp` を使って 1 つの `Program.cs` で記述したサイトでは、`dotnet publish` が作ります。パッケージが、モジュールのプロジェクトをビルドの成果物の側に作り、プレビュー版の SDK でビルドします。`site/` がその例で、理由は [docs/design/single-project.md](docs/design/single-project.md) に書いています。
+- 処理は、クラスにも書けます。クラスに `[Route("/contact/")]` を付け、メソッドの名前は Razor Pages と同じ（`OnGet`・`OnPostAsync`）にして、`site.OnDemand.MapHandler<ContactHandler>()` で登録します。`form.Bind<ContactInput>()` は、フォームを型に読み込み、プロパティに付けた `System.ComponentModel.DataAnnotations` の属性で検証します。
+- こうしたサイトでは、Worker の入口のスクリプト（`worker/index.js`）もビルドが書き、スクリプトを隣に複写します。サイトは JavaScript を書きません。`SwiboSsgWriteWorkerEntry=false` で止められます。
+- 求められたときに描くページのコンポーネントは、`HostCalls` を注入し、`OnParametersSetAsync` や `OnInitializedAsync` で `await` して、描く前にホストからデータを得られます。
 - 同じ Worker が、サイトが `OnDemandRouter.MapPost` で宣言したフォームを受け付けます。答えを決めるのは、モジュールの中の C# で、ASP.NET Core の Minimal API と同じ書き方をします。外への送信は Worker に頼んで `await` し、秘密は名前で指すだけで、値を読みません。理由は [docs/design/forms.md](docs/design/forms.md) に書いています。
 - ページは、描く前にホストを待てます（`MapGet`）。関数は、D1 のデータベースへの問い合わせ、外への要求、Workers AI のモデル、R2 への書き込みを、バインディングの名前で指して `await` します。`JsonBody` を引数に取る `MapPost` の関数は JSON を受け、`HostCalls.MatchesAsync` は要求のトークンと秘密の見比べを Worker に頼みます。`MapTask` で宣言した仕事は、関数が `StartTaskAsync` で始め、応答の後で動きます。
 - `CloudflareWorkerRoutes.Write` は、Worker が読むルートの一覧を書き、Wrangler のファイルの `assets.run_worker_first` がサイトのルートと食い違えば、ビルドを止めます。
@@ -93,7 +96,7 @@ site.MapCloudflareHeaders([new("/images/*", "Cache-Control", "public, max-age=86
 
 NuGet パッケージを 2 つ、GitHub Packages（`https://nuget.pkg.github.com/swibostyle/index.json`）で配っています。描画の中核の `SwiboStyle.Ssg` と、`SwiboStyle.Ssg.Cloudflare` です。版は共通です。GitHub Packages は、公開のパッケージを読むときにもトークンを求めます。
 
-`v` に `src/Directory.Build.props` の `Version` を続けた名前のタグ（例：`v0.5.1`）を push すると、その版が公開されます。1.0 より前の版は、いつでも互換性を壊すことがあります。
+`v` に `src/Directory.Build.props` の `Version` を続けた名前のタグ（例：`v0.6.0`）を push すると、その版が公開されます。1.0 より前の版は、いつでも互換性を壊すことがあります。
 
 ## 文書のサイト
 

@@ -103,7 +103,7 @@ public sealed class RoutePattern
             .ToList();
         return templates.Count > 0
             ? templates
-            : throw new ArgumentException($"{component} has no @page directive.", nameof(component));
+            : throw new ArgumentException($"{component} has no @page directive or [Route] attribute.", nameof(component));
     }
 
     /// <summary>The directory form of a route template: the template itself, with a trailing slash added when it has none.</summary>

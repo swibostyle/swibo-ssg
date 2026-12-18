@@ -1,9 +1,9 @@
 @page "/form/"
 @using System.Globalization
 
-<DocsLayout Title="@Title" CurrentPath="@DocsSite.FormDemoPath" Navigation="@Navigation">
+<DocsLayout Title="@PageTitle" CurrentPath="@PagePath">
   <article>
-    <h1>@Title</h1>
+    <h1>@PageTitle</h1>
     <p>
       このページのフォームは、送信を配信の拠点で受け付けます。
       入力の確かめと、返すページの描画は、WebAssembly にした描画の中核が行います。
@@ -26,9 +26,9 @@
     {
       <p class="form-error" role="alert">@Error</p>
     }
-    <form method="post" action="@DocsSite.FormDemoPath">
-      <label for="name">呼び名（@DocsSite.FormDemoNameLength 文字まで）</label>
-      <input id="name" name="name" type="text" required maxlength="@DocsSite.FormDemoNameLength" value="@Name">
+    <form method="post" action="@PagePath">
+      <label for="name">呼び名（@FormInput.NameLength 文字まで）</label>
+      <input id="name" name="name" type="text" required maxlength="@FormInput.NameLength" value="@Name">
       <button type="submit">送信する</button>
     </form>
     <h2>確かめ方</h2>
@@ -44,11 +44,10 @@
 @code {
     private static readonly TimeSpan JapanOffset = TimeSpan.FromHours(9);
 
-    [Parameter, EditorRequired]
-    public string Title { get; set; } = "";
+    /// <summary>The path of the page, as its <c>@page</c> directive declares it.</summary>
+    public const string PagePath = "/form/";
 
-    [Parameter, EditorRequired]
-    public IReadOnlyList<NavigationEntry> Navigation { get; set; } = [];
+    public const string PageTitle = "フォームを受け付けるページ";
 
     /// <summary>What the name field starts with: what was submitted, when the form is shown again.</summary>
     [Parameter]
@@ -60,7 +59,7 @@
 
     /// <summary>The answer to an accepted submission.</summary>
     [Parameter]
-    public FormDemoGreeting? Greeting { get; set; }
+    public FormGreeting? Greeting { get; set; }
 
     private static string FormatJapanTime(DateTimeOffset time)
         => time.ToOffset(JapanOffset).ToString("H時mm分ss秒", CultureInfo.InvariantCulture) + "（日本時間）";

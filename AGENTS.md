@@ -40,7 +40,7 @@ node scripts/check-forms.mjs        # フォームの受け付けを、同じ出
 ```
 
 - .NET 10 SDK を使う。パッケージの版は `Directory.Packages.props` に集める。
-- エッジ用のホスト（`site/SwiboStyle.Ssg.Docs.Edge/`）だけは、ソリューションに含めず、そのディレクトリの `global.json` で固定したプレビュー版の SDK と WASI SDK でビルドする。
+- エッジ用のモジュールだけは、`src/SwiboStyle.Ssg/edge/` の `global.json` で固定したプレビュー版の SDK と WASI SDK でビルドする。プロジェクトは、サイトの `obj/swibo-edge/` にビルドが作る。
   どちらも、無ければ `scripts/build-site.sh` が入れる。
 - `docs/` は、そのまま文書のサイトの内容になる。文書どうしのリンクは、ファイルへの相対パスで書く。
 - 文書のサイトの公開（`wrangler deploy`）は、メンテナが行う。エージェントは頼まれたときだけ行う。

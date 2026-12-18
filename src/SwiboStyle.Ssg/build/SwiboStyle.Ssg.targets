@@ -1,0 +1,56 @@
+<Project>
+  <!--
+    Makes the whole site from the one project that describes it with SsgApp:
+      dotnet publish            writes the static files, and the rendering module when the site answers anything on request
+      dotnet build -t:SwiboSsgWriteSite   writes the static files only
+    The module is built by a second project, generated into the intermediate directory, that references the site's project.
+    It needs the preview .NET SDK named in its global.json and a WASI SDK at WASI_SDK_PATH.
+  -->
+  <PropertyGroup>
+    <SwiboSsgOutputDirectory Condition="'$(SwiboSsgOutputDirectory)' == ''">$(MSBuildProjectDirectory)/dist/</SwiboSsgOutputDirectory>
+    <SwiboSsgWorkerDirectory Condition="'$(SwiboSsgWorkerDirectory)' == ''">$(MSBuildProjectDirectory)/worker/</SwiboSsgWorkerDirectory>
+    <!-- Under names of their own: a property given on the command line cannot be assigned again. -->
+    <_SwiboSsgOutputDirectory>$([MSBuild]::EnsureTrailingSlash('$(SwiboSsgOutputDirectory)'))</_SwiboSsgOutputDirectory>
+    <_SwiboSsgWorkerDirectory>$([MSBuild]::EnsureTrailingSlash('$(SwiboSsgWorkerDirectory)'))</_SwiboSsgWorkerDirectory>
+    <SwiboSsgModuleName Condition="'$(SwiboSsgModuleName)' == ''">site</SwiboSsgModuleName>
+    <SwiboSsgEdgeDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', 'swibo-edge'))</SwiboSsgEdgeDirectory>
+    <SwiboSsgEdgeDotnet Condition="'$(SwiboSsgEdgeDotnet)' == ''">$(DOTNET_HOST_PATH)</SwiboSsgEdgeDotnet>
+    <SwiboSsgEdgeDotnet Condition="'$(SwiboSsgEdgeDotnet)' == ''">dotnet</SwiboSsgEdgeDotnet>
+    <_SwiboSsgIsSite Condition="'$(OutputType)' == 'Exe' and '$(SwiboSsgIsEdgeModule)' != 'true' and '$(SwiboSsgSite)' != 'false'">true</_SwiboSsgIsSite>
+    <!-- The program of a site reads its content relative to the project, also when started with "dotnet run" from elsewhere. -->
+    <RunWorkingDirectory Condition="'$(_SwiboSsgIsSite)' == 'true' and '$(RunWorkingDirectory)' == ''">$(MSBuildProjectDirectory)</RunWorkingDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <_SwiboSsgEdgeSource Include="$(MSBuildThisFileDirectory)../edge/SiteEdge.csproj;$(MSBuildThisFileDirectory)../edge/EdgeExports.cs;$(MSBuildThisFileDirectory)../edge/global.json" />
+  </ItemGroup>
+
+  <Target Name="SwiboSsgWriteSite" DependsOnTargets="Build" Condition="'$(_SwiboSsgIsSite)' == 'true'">
+    <RemoveDir Directories="$(_SwiboSsgOutputDirectory)" />
+    <Delete Files="$(_SwiboSsgWorkerDirectory)site-data.json;$(_SwiboSsgWorkerDirectory)routes.json;$(_SwiboSsgWorkerDirectory)$(SwiboSsgModuleName).wasm" />
+    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; &quot;$(TargetPath)&quot; build --output &quot;$(_SwiboSsgOutputDirectory.TrimEnd('/\'))&quot; --worker &quot;$(_SwiboSsgWorkerDirectory.TrimEnd('/\'))&quot;"
+          WorkingDirectory="$(MSBuildProjectDirectory)" />
+  </Target>
+
+  <!-- The site data and the routes are only written for a site that answers something on request. -->
+  <Target Name="SwiboSsgBuildModule" Condition="'$(_SwiboSsgIsSite)' == 'true' and Exists('$(_SwiboSsgWorkerDirectory)routes.json')">
+    <Error Condition="'$(WASI_SDK_PATH)' == ''" Text="The site answers requests on demand, so its rendering module has to be built. Set WASI_SDK_PATH to a WASI SDK." />
+    <Copy SourceFiles="@(_SwiboSsgEdgeSource)" DestinationFolder="$(SwiboSsgEdgeDirectory)" SkipUnchangedFiles="true" />
+    <WriteLinesToFile File="$(SwiboSsgEdgeDirectory)Site.props" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="&lt;Project&gt;&lt;PropertyGroup&gt;&lt;SwiboSsgSiteProject&gt;$(MSBuildProjectFullPath)&lt;/SwiboSsgSiteProject&gt;&lt;/PropertyGroup&gt;&lt;/Project&gt;" />
+    <WriteLinesToFile File="$(SwiboSsgEdgeDirectory)Site.cs" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="internal static class SwiboSsgSite { public const string ProgramType = &quot;Program, $(AssemblyName)&quot;%3B }" />
+    <!-- The build that runs this target tells its child processes where its own SDK is. The module is built with another SDK, so that is taken back. -->
+    <PropertyGroup>
+      <_SwiboSsgOwnSdk>MSBuildSDKsPath;MSBuildExtensionsPath;MSBUILD_EXE_PATH;DOTNET_HOST_PATH</_SwiboSsgOwnSdk>
+      <_SwiboSsgForget Condition="'$(OS)' == 'Windows_NT'">set &quot;$(_SwiboSsgOwnSdk.Replace(';', '=&quot; &amp;&amp; set &quot;'))=&quot; &amp;&amp; </_SwiboSsgForget>
+      <_SwiboSsgForget Condition="'$(OS)' != 'Windows_NT'">env -u $(_SwiboSsgOwnSdk.Replace(';', ' -u ')) </_SwiboSsgForget>
+    </PropertyGroup>
+    <Exec Command="$(_SwiboSsgForget)&quot;$(SwiboSsgEdgeDotnet)&quot; publish SiteEdge.csproj --configuration Release --output out"
+          WorkingDirectory="$(SwiboSsgEdgeDirectory)" />
+    <Copy SourceFiles="$(SwiboSsgEdgeDirectory)out/SwiboSsgEdgeModule.wasm" DestinationFiles="$(_SwiboSsgWorkerDirectory)$(SwiboSsgModuleName).wasm" />
+  </Target>
+
+  <Target Name="SwiboSsgPublishSite" AfterTargets="Publish" Condition="'$(_SwiboSsgIsSite)' == 'true'">
+    <CallTarget Targets="SwiboSsgWriteSite;SwiboSsgBuildModule" />
+  </Target>
+</Project>

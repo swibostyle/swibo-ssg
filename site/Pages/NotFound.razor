@@ -1,12 +1,7 @@
 @page "/404.html"
-<DocsLayout Title="ページが見つかりません" CurrentPath="" Navigation="@Navigation">
+<DocsLayout Title="ページが見つかりません" CurrentPath="">
   <article>
     <h1>ページが見つかりません</h1>
     <p>お探しのページは、移動したか、なくなった可能性があります。左の一覧からお探しください。</p>
   </article>
 </DocsLayout>
-
-@code {
-    [Parameter, EditorRequired]
-    public IReadOnlyList<NavigationEntry> Navigation { get; set; } = [];
-}

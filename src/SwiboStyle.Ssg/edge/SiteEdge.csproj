@@ -1,0 +1,49 @@
+<!--
+  Builds the rendering module of a site: a WebAssembly module made of the site's own project and the functions the host calls.
+  SwiboStyle.Ssg.targets copies this project into the intermediate directory of the site and publishes it there,
+  with the preview SDK that the global.json next to it selects. Site.props, written by the same targets, says which site.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="Site.props" />
+  <PropertyGroup>
+    <TargetFramework>net12.0</TargetFramework>
+    <RuntimeIdentifier>wasi-wasm</RuntimeIdentifier>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>SwiboSsgEdgeModule</AssemblyName>
+    <RootNamespace>SwiboSsgEdge</RootNamespace>
+    <SwiboSsgIsEdgeModule>true</SwiboSsgIsEdgeModule>
+    <IsPackable>false</IsPackable>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishAot>true</PublishAot>
+    <!-- The SDK does not list wasi-wasm as a Native AOT target yet; this takes the target's runtime from its runtime pack instead. -->
+    <PublishAotUsingRuntimePack>true</PublishAotUsingRuntimePack>
+    <!-- Links the library flavor of the runtime, which starts on the first exported call instead of in main. -->
+    <CustomNativeMain>true</CustomNativeMain>
+    <IlcExportUnmanagedEntrypoints>true</IlcExportUnmanagedEntrypoints>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <InvariantTimezone>true</InvariantTimezone>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- The site's project is an executable too. It is referenced for its code, not started. -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+    <!-- IL2104: Microsoft.AspNetCore.Components looks up component properties through Object.GetType(); every component type is rooted by an annotated generic call. -->
+    <!-- NU1507: the preview packages come from a second source, which a repository that manages package versions centrally is warned about. -->
+    <NoWarn>$(NoWarn);IL2104;NU1507</NoWarn>
+    <RestoreAdditionalProjectSources>$(RestoreAdditionalProjectSources);https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet12/nuget/v3/index.json</RestoreAdditionalProjectSources>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(SwiboSsgSiteProject)" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Tells the compiler that SsgApp.IsBuild is false here, so that what a site does at build time only is left out. -->
+    <RuntimeHostConfigurationOption Include="SwiboStyle.Ssg.SsgApp.IsBuild" Value="false" Trim="true" />
+    <!-- A reactor: a module without a program entry point, whose exports are called repeatedly. -->
+    <LinkerArg Include="-mexec-model=reactor" />
+    <!-- Keeps the output a core module. The host can only instantiate core modules, not components. -->
+    <LinkerArg Include="-Wl,--skip-wit-component" />
+    <!-- 4 MiB heap segments (the value is hexadecimal) instead of the default 16 MiB each. Linear memory cannot be reserved without being counted against the host's memory limit. -->
+    <IlcArg Include="--runtimeopt:GCSegmentSize=400000" />
+  </ItemGroup>
+</Project>

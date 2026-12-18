@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using SwiboStyle.Ssg.Forms;
 
 namespace SwiboStyle.Ssg;
 
@@ -38,6 +39,9 @@ public sealed class PageRenderer : IAsyncDisposable
     {
         services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
         services.AddSingleton(HtmlEncoder.Create(UnicodeRanges.All));
+        services.AddScoped<PageHost>();
+        services.AddScoped(provider => provider.GetRequiredService<PageHost>().Calls
+            ?? throw new InvalidOperationException("This page is rendered without a host, so it cannot inject HostCalls. Only a page rendered on request has one."));
     }
 
     /// <summary>Renders a page to an HTML document, after all asynchronous work in its components has finished.</summary>
@@ -58,8 +62,26 @@ public sealed class PageRenderer : IAsyncDisposable
         });
     }
 
+    /// <summary>
+    /// Starts rendering a page for a host that cannot wait: whatever a component awaits has to be one of <paramref name="host"/>'s calls,
+    /// and the rendering continues when the result of that call is handed in.
+    /// </summary>
+    internal PageRendering Begin(Page page, HostCalls host)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        var scope = _services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<PageHost>().Calls = host;
+        return new PageRendering(scope, new HtmlRenderer(scope.ServiceProvider, _services.GetRequiredService<ILoggerFactory>()), page, Doctype);
+    }
+
     /// <inheritdoc />
     public ValueTask DisposeAsync() => _services.DisposeAsync();
+
+    /// <summary>Carries the host of the page being rendered into its service scope.</summary>
+    private sealed class PageHost
+    {
+        public HostCalls? Calls { get; set; }
+    }
 
     private static ServiceCollection Configure(Action<IServiceCollection>? configureServices)
     {

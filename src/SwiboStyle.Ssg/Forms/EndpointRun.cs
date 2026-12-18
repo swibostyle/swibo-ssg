@@ -14,6 +14,9 @@ internal sealed class EndpointRun(string path, DateTimeOffset started) : HostCal
     /// <summary>The handler's answer in the making, once the handler waits for a host call.</summary>
     public Task<IResult>? Answer { get; set; }
 
+    /// <summary>The page being rendered, once one of its components waits for a host call.</summary>
+    public PageRendering? Rendering { get; set; }
+
     /// <summary>The call the host is to perform next, or <see langword="null"/> when the handler is not waiting for one.</summary>
     public HostCall? Next => _waiting.TryPeek(out var waiting) ? waiting.Call : null;
 

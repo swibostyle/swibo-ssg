@@ -1,15 +1,26 @@
 @page "/on-demand/"
 @using System.Globalization
 
-<DocsLayout Title="@Title" CurrentPath="@DocsSite.OnDemandDemoPath" Navigation="@Navigation">
+<DocsLayout Title="@PageTitle" CurrentPath="@PagePath">
   <article>
-    <h1>@Title</h1>
+    <h1>@PageTitle</h1>
     <p>
       このページには、静的なファイルがありません。
       求められたときに、WebAssembly にした描画の中核が、配信の拠点でこの HTML を作っています。
     </p>
     <p class="rendered-at">
       このページが描画された時刻：<time datetime="@RenderedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)">@FormatJapanTime(RenderedAt)</time>
+    </p>
+    <p>
+      @if (_lastSubmission is { } submitted)
+      {
+        <text>この拠点では、<a href="@Form.PagePath">フォーム</a>が <time datetime="@submitted.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)">@FormatJapanTime(submitted)</time> に送信されました。</text>
+      }
+      else
+      {
+        <text>この拠点では、しばらく<a href="@Form.PagePath">フォーム</a>の送信がありません。</text>
+      }
+      この一文は、ページのコンポーネントが、描く前に配信の拠点へ問い合わせて得たものです。
     </p>
     <h2>確かめ方</h2>
     <ul>
@@ -29,14 +40,13 @@
 @code {
     private static readonly TimeSpan JapanOffset = TimeSpan.FromHours(9);
 
-    [Parameter, EditorRequired]
-    public string Title { get; set; } = "";
+    /// <summary>The path of the page, as its <c>@page</c> directive declares it.</summary>
+    public const string PagePath = "/on-demand/";
+
+    public const string PageTitle = "求められたときに描画するページ";
 
     [Parameter, EditorRequired]
     public DateTimeOffset RenderedAt { get; set; }
-
-    [Parameter, EditorRequired]
-    public IReadOnlyList<NavigationEntry> Navigation { get; set; } = [];
 
     private static string FormatJapanTime(DateTimeOffset time)
         => time.ToOffset(JapanOffset).ToString("yyyy年M月d日 H時mm分ss秒", CultureInfo.InvariantCulture) + "（日本時間）";
