@@ -4,6 +4,8 @@ English | [日本語](README.ja.md)
 
 A static site generator that renders pages with Razor components.
 
+"SSG" has two meanings here: **Static Site Generator** and **Swibo Style(sheet-based) Generator**. The same project writes a web site and, typeset with style sheets, a book. "Swibo" (水母, suibo) is Japanese for jellyfish. The name and both meanings come from the predecessor of this project, [swibostyle-cli](https://github.com/swibostyle/swibostyle-cli).
+
 The same rendering core is meant to run in two places:
 
 - on regular .NET at build time, to generate every page as a static file
@@ -106,7 +108,7 @@ The reasons are in [docs/design/hosting.md](docs/design/hosting.md) (in Japanese
 
 Four NuGet packages are published on GitHub Packages, at `https://nuget.pkg.github.com/swibostyle/index.json`: `SwiboStyle.Ssg`, the rendering core, `SwiboStyle.Ssg.Cloudflare`, `SwiboStyle.Ssg.Epub`, and `SwiboStyle.Ssg.TextImages`. They share one version. GitHub Packages asks for a token even to read a public package.
 
-A version is published by pushing a tag named `v` followed by the `Version` in `src/Directory.Build.props`, such as `v0.8.0`. Versions below 1.0 may break compatibility at any time.
+A version is published by pushing a tag named `v` followed by the `Version` in `src/Directory.Build.props`, such as `v0.10.0`. Versions below 1.0 may break compatibility at any time.
 
 ## The documentation site
 

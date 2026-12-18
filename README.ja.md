@@ -4,6 +4,8 @@
 
 Razor コンポーネントでページを描画する、静的サイトジェネレータです。
 
+「SSG」には、二つの意味があります。**Static Site Generator**（静的サイトジェネレータ）と、**Swibo Style(sheet-based) Generator**（スタイルシートで組む、すいぼ式の生成器）です。同じプロジェクトから、ウェブサイトも、スタイルシートで組んだ本も書き出します。「Swibo」は水母（すいぼ）、クラゲのことです。名前も、この二つの意味も、前身の [swibostyle-cli](https://github.com/swibostyle/swibostyle-cli) から受け継いでいます。
+
 同じ描画の中核を、二つの場所で動かすことを目指しています。
 
 - ビルド時に、通常の .NET の上で。すべてのページを静的なファイルとして生成します。
@@ -106,7 +108,7 @@ site.MapCloudflareHeaders([new("/images/*", "Cache-Control", "public, max-age=86
 
 NuGet パッケージを 4 つ、GitHub Packages（`https://nuget.pkg.github.com/swibostyle/index.json`）で配っています。描画の中核の `SwiboStyle.Ssg` と、`SwiboStyle.Ssg.Cloudflare`、`SwiboStyle.Ssg.Epub`、`SwiboStyle.Ssg.TextImages` です。版は共通です。GitHub Packages は、公開のパッケージを読むときにもトークンを求めます。
 
-`v` に `src/Directory.Build.props` の `Version` を続けた名前のタグ（例：`v0.8.0`）を push すると、その版が公開されます。1.0 より前の版は、いつでも互換性を壊すことがあります。
+`v` に `src/Directory.Build.props` の `Version` を続けた名前のタグ（例：`v0.10.0`）を push すると、その版が公開されます。1.0 より前の版は、いつでも互換性を壊すことがあります。
 
 ## 文書のサイト
 
