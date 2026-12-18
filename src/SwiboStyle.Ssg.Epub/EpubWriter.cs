@@ -93,6 +93,7 @@ public static class EpubWriter
             bookFiles.Add(file, bookFile);
         }
 
+        var textImages = book.TextImages is null ? null : new TextImageSet(book.TextImages, TextImageDirectory(book));
         var items = new List<Item>();
         foreach (var file in written)
         {
@@ -105,13 +106,23 @@ public static class EpubWriter
             var source = Path.Combine(staging, file.Replace('/', Path.DirectorySeparatorChar));
             if (EpubPaths.IsPage(file))
             {
-                var converted = XhtmlDocument.Convert(File.ReadAllText(source), file, bookFile, bookFiles.GetValueOrDefault);
+                var converted = XhtmlDocument.Convert(File.ReadAllText(source), file, bookFile, bookFiles.GetValueOrDefault, textImages);
                 items.Add(new Item(bookFile, mediaType, converted.Content, [.. converted.Properties], IsPage: true));
             }
             else
             {
                 items.Add(new Item(bookFile, mediaType, File.ReadAllBytes(source), [], IsPage: false));
             }
+        }
+
+        foreach (var (file, png) in textImages?.Files ?? [])
+        {
+            if (items.Exists(item => item.File == file))
+            {
+                throw new InvalidOperationException($"The image of a run of text would be '{file}', which the site already has.");
+            }
+
+            items.Add(new Item(file, MediaTypes[".png"], png, [], IsPage: false));
         }
 
         var spine = OrderPages(items, book, bookFiles);
@@ -147,6 +158,12 @@ public static class EpubWriter
         };
         entries.AddRange(manifest.Select(item => (prefix + item.File, item.Content)));
         return entries;
+    }
+
+    private static string TextImageDirectory(EpubBook book)
+    {
+        var directory = book.TextImageDirectory.Trim('/');
+        return directory.Length == 0 ? "" : directory + "/";
     }
 
     private static List<(Item Item, EpubSpineItem? Listed)> OrderPages(List<Item> items, EpubBook book, Dictionary<string, string> bookFiles)

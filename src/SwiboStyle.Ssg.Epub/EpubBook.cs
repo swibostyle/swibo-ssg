@@ -47,6 +47,16 @@ public sealed record EpubBook
     /// </summary>
     public IReadOnlyList<EpubSpineItem> Spine { get; init; } = [];
 
+    /// <summary>
+    /// Shows runs of text as images, such as emoji. Nothing is replaced when omitted.
+    /// The text of <c>title</c>, <c>script</c> and <c>style</c> elements, and of SVG and MathML, is left alone.
+    /// The <c>alt</c> of each image is the text it stands for.
+    /// </summary>
+    public ITextImages? TextImages { get; init; }
+
+    /// <summary>The directory of the site, as an address, that the images of <see cref="TextImages"/> are put in.</summary>
+    public string TextImageDirectory { get; init; } = "/image/text/";
+
     /// <summary>The directory in the package that holds the content, the package document and the navigation document.</summary>
     public string ContentDirectory { get; init; } = "item";
 }

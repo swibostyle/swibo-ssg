@@ -12,6 +12,15 @@ Material that was only consulted during design, and is not included in the proje
 | [Microsoft.AspNetCore.Components.Web](https://github.com/dotnet/aspnetcore) | 10.0.16 | MIT | Rendering Razor components to HTML |
 | [Microsoft.Extensions.DependencyInjection](https://github.com/dotnet/runtime) | 10.0.16 | MIT | Providing services to components |
 
+The `SwiboStyle.Ssg.TextImages` package depends on these as well.
+
+| Component | Version | License | Used for |
+| --- | --- | --- | --- |
+| [SkiaSharp](https://github.com/mono/SkiaSharp) (`SkiaSharp`, `SkiaSharp.HarfBuzz`, `SkiaSharp.NativeAssets.Linux.NoDependencies`), with [Skia](https://skia.org/) inside its native library | 4.159.0 | MIT (Skia: BSD-3-Clause) | Drawing characters as images |
+| [HarfBuzzSharp](https://github.com/mono/SkiaSharp) (`HarfBuzzSharp`, `HarfBuzzSharp.NativeAssets.Linux`), with [HarfBuzz](https://github.com/harfbuzz/harfbuzz) inside its native library | 15.0.0.100 | MIT (HarfBuzz: MIT, the "Old MIT" text) | Joining the code points of an emoji into one glyph |
+
+The ranges in `src/SwiboStyle.Ssg.TextImages/EmojiData.cs` are made from `emoji-data.txt` of the Unicode Character Database 18.0.0, © Unicode, Inc., under the [Unicode License v3](https://www.unicode.org/license.txt).
+
 ## Used only to build and test
 
 | Component | Version | License | Used for |
@@ -19,6 +28,13 @@ Material that was only consulted during design, and is not included in the proje
 | [Microsoft.NET.Test.Sdk](https://github.com/microsoft/vstest) | 18.13.0 | MIT | Running tests |
 | [xunit](https://github.com/xunit/xunit) | 2.9.3 | Apache-2.0 | Writing tests |
 | [xunit.runner.visualstudio](https://github.com/xunit/visualstudio.xunit) | 4.0.2 | Apache-2.0 | Running tests |
+
+The tests also use two small subsets of fonts, in `tests/SwiboStyle.Ssg.Tests/Fonts/`, which are not part of any package.
+
+| Component | License | Used for |
+| --- | --- | --- |
+| A subset of [BIZ UDMincho](https://github.com/googlefonts/morisawa-biz-ud-mincho), © 2022 The BIZ UDMincho Project Authors | OFL-1.1 | Testing how kana with a voiced mark are drawn |
+| A subset of [Noto Color Emoji](https://github.com/googlefonts/noto-emoji), © Google Inc. | OFL-1.1 | Testing how emoji are drawn |
 
 ## Linked into the edge module
 

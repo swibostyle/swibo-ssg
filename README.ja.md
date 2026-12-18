@@ -44,6 +44,7 @@ dotnet format SwiboStyle.Ssg.slnx --verify-no-changes
 | `src/SwiboStyle.Ssg/` | 描画の中核 |
 | `src/SwiboStyle.Ssg.Cloudflare/` | Cloudflare Workers に載せるためのもの。転送とヘッダーのファイルの書き出しと、Worker のスクリプト |
 | `src/SwiboStyle.Ssg.Epub/` | サイトを EPUB 3 の本として書き出すもの |
+| `src/SwiboStyle.Ssg.TextImages/` | 本の中の絵文字などを、SkiaSharp で画像にするもの |
 | `samples/book/` | 見本の本。EPUB に書き出す |
 | `tests/` | 中核のテスト |
 | `docs/` | 文書（Markdown） |
@@ -73,6 +74,7 @@ await site.GenerateAsync("dist");
 - `MapMarkdownPages<TLayout>("Pages", new MarkdownOptions { Ruby = true, DoubleBracketEmphasis = true })` と書くと、小説の投稿サイトのルビの記法（`｜親文字《よみ》`、`漢字《よみ》`）と、`《《文字》》` の強調も読む。どちらも既定では読まない。
 - `.md.razor` という名前のファイルは、プロジェクトの部品を使える Markdown になる。ほかに書くものは無く、メタデータの欄と Markdown を書き、コラムを置きたい所に `<Column Title="豆知識">…</Column>` と書く。`MapMarkdownPages<TLayout>("Pages", options, assembly)` は、これも同じレイアウトでページにする。部品の中の文字も Markdown として読む。Razor のページの一部だけを Markdown にしたいときは、`<MarkdownContent>` で囲む。
 - `new MarkdownOptions { HardLineBreaks = true }` と書くと、段落の中の改行を、改行のまま出す。小説の原稿のための設定。
+- `SwiboStyle.Ssg.TextImages` パッケージの `EpubBook.TextImages = new SkiaTextImages(new() { EmojiFont = "…", TextFont = "…" })` は、読む側が描けないことのある文字を画像にする。絵文字と、1 つの符号位置を持たない、濁点の付いたかな（`あ゛`）が対象。元の文字は、画像の `alt` に残る。フォントは、本が自分で用意したファイルを指す。
 - ひとつのプロジェクトから複数のものを作るときは、`builder.Target` に向き先の名前を入れる（たとえばビルド構成から。`BuildConfiguration.Of()` で読めるので、`dotnet run -c Print` で印刷版を作れる）。`@attribute [IncludeIf("print")]`・`[ExcludeIf("print")]` を付けたページと、メタデータの欄に `includeIf: print`・`excludeIf: print` と書いた Markdown は、名指しした向き先のときだけページになる。
 - `SwiboStyle.Ssg.Epub` パッケージの `site.WriteEpubAsync("book.epub", new EpubBook { ... })` は、同じ出力を EPUB 3 の本として書き出す。ページは XHTML のファイルになり、参照は書き換えられ、パッケージ文書と目次は読む順番から作られる。`samples/book/` が、この形で書いた本の見本。詳しくは [docs/design/book.md](docs/design/book.md)。
 - 同じパスの出力が二つあれば、種類が違っていても、ビルドを止めます。
@@ -102,7 +104,7 @@ site.MapCloudflareHeaders([new("/images/*", "Cache-Control", "public, max-age=86
 
 ## パッケージ
 
-NuGet パッケージを 3 つ、GitHub Packages（`https://nuget.pkg.github.com/swibostyle/index.json`）で配っています。描画の中核の `SwiboStyle.Ssg` と、`SwiboStyle.Ssg.Cloudflare`、`SwiboStyle.Ssg.Epub` です。版は共通です。GitHub Packages は、公開のパッケージを読むときにもトークンを求めます。
+NuGet パッケージを 4 つ、GitHub Packages（`https://nuget.pkg.github.com/swibostyle/index.json`）で配っています。描画の中核の `SwiboStyle.Ssg` と、`SwiboStyle.Ssg.Cloudflare`、`SwiboStyle.Ssg.Epub`、`SwiboStyle.Ssg.TextImages` です。版は共通です。GitHub Packages は、公開のパッケージを読むときにもトークンを求めます。
 
 `v` に `src/Directory.Build.props` の `Version` を続けた名前のタグ（例：`v0.8.0`）を push すると、その版が公開されます。1.0 より前の版は、いつでも互換性を壊すことがあります。
 

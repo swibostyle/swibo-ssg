@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>SwiboStyle.Ssg.TextImages</RootNamespace>
+    <PackageId>SwiboStyle.Ssg.TextImages</PackageId>
+    <Description>Draws the characters a reading system may not show, such as emoji and kana with a voiced mark that has no code point of its own, as images for a book written with SwiboStyle.Ssg.Epub. Uses SkiaSharp. Experimental and unsupported.</Description>
+    <PackageTags>static-site-generator;epub;ebook;emoji</PackageTags>
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SwiboStyle.Ssg.Epub/SwiboStyle.Ssg.Epub.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.HarfBuzz" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
+  </ItemGroup>
+</Project>

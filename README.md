@@ -44,6 +44,7 @@ The rendering module of the documentation site is built by `dotnet publish site`
 | `src/SwiboStyle.Ssg/` | The rendering core |
 | `src/SwiboStyle.Ssg.Cloudflare/` | What a site needs to be served by Cloudflare Workers: the redirect and header files, and the Worker scripts |
 | `src/SwiboStyle.Ssg.Epub/` | Writes a site as an EPUB 3 book |
+| `src/SwiboStyle.Ssg.TextImages/` | Draws emoji and similar characters of a book as images, with SkiaSharp |
 | `samples/book/` | A sample book, written to an EPUB |
 | `tests/` | Tests for the core |
 | `docs/` | Documentation, written in Markdown (in Japanese) |
@@ -73,6 +74,7 @@ await site.GenerateAsync("dist");
 - `MapMarkdownPages<TLayout>("Pages", new MarkdownOptions { Ruby = true, DoubleBracketEmphasis = true })` also reads the ruby notation of Japanese novel sites (`｜base《reading》`, or `漢字《reading》`) and `《《text》》` as strong emphasis. Both are off by default.
 - A file named `.md.razor` is Markdown that uses the components of the project, with nothing else written in it: front matter, Markdown, and `<Column Title="Note">…</Column>` where a column goes. `MapMarkdownPages<TLayout>("Pages", options, assembly)` makes pages of these too, with the same layout. The text inside the components is Markdown as well. `<MarkdownContent>` does the same for a part of an ordinary Razor page.
 - `new MarkdownOptions { HardLineBreaks = true }` keeps a line break inside a paragraph as a line break, as the manuscript of a novel expects.
+- `EpubBook.TextImages = new SkiaTextImages(new() { EmojiFont = "…", TextFont = "…" })`, from the `SwiboStyle.Ssg.TextImages` package, shows the characters a reading system may not draw as images: emoji, and kana with a voiced mark that no single code point stands for (`あ゛`). The text stays in the `alt` of each image. The fonts are the book's own files.
 - A project that makes more than one thing sets `builder.Target` (for example from the build configuration, `BuildConfiguration.Of()`, so that `dotnet run -c Print` makes the print edition). A page with `@attribute [IncludeIf("print")]` or `[ExcludeIf("print")]`, or a Markdown file with `includeIf: print` or `excludeIf: print` in its front matter, is mapped only for the targets it names.
 - `site.WriteEpubAsync("book.epub", new EpubBook { ... })`, from the `SwiboStyle.Ssg.Epub` package, writes the same outputs as an EPUB 3 book: pages become XHTML files, references are rewritten, and the package and navigation documents are made from the reading order. `samples/book/` is a book written this way. See [docs/design/book.md](docs/design/book.md) (in Japanese).
 - Two outputs with the same path stop the build, whatever their kinds.
@@ -102,7 +104,7 @@ The reasons are in [docs/design/hosting.md](docs/design/hosting.md) (in Japanese
 
 ## Package
 
-Three NuGet packages are published on GitHub Packages, at `https://nuget.pkg.github.com/swibostyle/index.json`: `SwiboStyle.Ssg`, the rendering core, `SwiboStyle.Ssg.Cloudflare`, and `SwiboStyle.Ssg.Epub`. They share one version. GitHub Packages asks for a token even to read a public package.
+Four NuGet packages are published on GitHub Packages, at `https://nuget.pkg.github.com/swibostyle/index.json`: `SwiboStyle.Ssg`, the rendering core, `SwiboStyle.Ssg.Cloudflare`, `SwiboStyle.Ssg.Epub`, and `SwiboStyle.Ssg.TextImages`. They share one version. GitHub Packages asks for a token even to read a public package.
 
 A version is published by pushing a tag named `v` followed by the `Version` in `src/Directory.Build.props`, such as `v0.8.0`. Versions below 1.0 may break compatibility at any time.
 
