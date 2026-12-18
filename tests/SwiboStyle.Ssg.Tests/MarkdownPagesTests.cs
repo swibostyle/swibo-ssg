@@ -44,6 +44,17 @@ public sealed class MarkdownPagesTests : IDisposable
     }
 
     [Fact]
+    public void KeepsEscapedQuotesInsideAListItem()
+    {
+        var (metadata, _) = MarkdownMetadata.Split(
+            "news.md",
+            "---\nsingle: ['it''s, fine', next]\ndouble: [\"say \\\"hi\\\", then\", next]\n---\nBody\n");
+
+        Assert.Equal(["it's, fine", "next"], metadata.GetList("single"));
+        Assert.Equal(["say \"hi\", then", "next"], metadata.GetList("double"));
+    }
+
+    [Fact]
     public void TakesAFileWithoutFrontMatterAsItIs()
     {
         var document = MarkdownTree.Convert("guide.md", "# Guide\n\n---\n\nAfter a rule.\n");

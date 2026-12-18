@@ -156,12 +156,22 @@ public sealed class MarkdownMetadata
         var items = new List<string>();
         var item = new StringBuilder();
         var quote = '\0';
-        foreach (var character in value.AsSpan(1, value.Length - 2))
+        var inner = value.AsSpan(1, value.Length - 2);
+        for (var index = 0; index < inner.Length; index++)
         {
+            var character = inner[index];
             if (quote != '\0')
             {
                 item.Append(character);
-                quote = character == quote ? '\0' : quote;
+                var escapes = quote == '\'' ? character == '\'' : character == '\\';
+                if (escapes && index + 1 < inner.Length && (quote == '"' || inner[index + 1] == '\''))
+                {
+                    item.Append(inner[++index]);
+                }
+                else if (character == quote)
+                {
+                    quote = '\0';
+                }
             }
             else if (character == ',')
             {
