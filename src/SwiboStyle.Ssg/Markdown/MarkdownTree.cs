@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Markdig;
 using Markdig.Extensions.AutoIdentifiers;
 using Markdig.Syntax;
@@ -14,19 +15,24 @@ public static class MarkdownTree
     private const string MarkdownExtension = ".md";
     private static readonly string[] DirectoryIndexNames = ["README", "index"];
 
-    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
-        .UsePipeTables()
-        .UseGenericAttributes()
-        .UseAutoIdentifiers(AutoIdentifierOptions.GitHub)
-        .Build();
+    private static readonly ConcurrentDictionary<MarkdownOptions, MarkdownPipeline> Pipelines = new();
 
     /// <summary>
     /// Loads every Markdown file under <paramref name="contentDirectory"/>, in ordinal order of source path.
     /// Files with a name that is never served (see <see cref="RefusedPaths"/>) are left out.
     /// </summary>
     public static IReadOnlyList<MarkdownDocument> Load(string contentDirectory)
+        => Load(contentDirectory, MarkdownOptions.Default);
+
+    /// <summary>
+    /// Loads every Markdown file under <paramref name="contentDirectory"/>, in ordinal order of source path,
+    /// reading the notations that <paramref name="options"/> turns on.
+    /// Files with a name that is never served (see <see cref="RefusedPaths"/>) are left out.
+    /// </summary>
+    public static IReadOnlyList<MarkdownDocument> Load(string contentDirectory, MarkdownOptions options)
     {
         ArgumentException.ThrowIfNullOrEmpty(contentDirectory);
+        ArgumentNullException.ThrowIfNull(options);
 
         var sourceFiles = Directory
             .EnumerateFiles(contentDirectory, "*", SearchOption.AllDirectories)
@@ -37,7 +43,7 @@ public static class MarkdownTree
             .ToList();
 
         return sourceFiles
-            .Select(sourceFile => Convert(sourceFile, File.ReadAllText(System.IO.Path.Combine(contentDirectory, sourceFile))))
+            .Select(sourceFile => Convert(sourceFile, File.ReadAllText(System.IO.Path.Combine(contentDirectory, sourceFile)), options))
             .ToList();
     }
 
@@ -52,12 +58,21 @@ public static class MarkdownTree
     /// <param name="sourceFile">The file's path relative to the content directory, using <c>/</c> separators.</param>
     /// <param name="markdown">The file's text.</param>
     public static MarkdownDocument Convert(string sourceFile, string markdown)
+        => Convert(sourceFile, markdown, MarkdownOptions.Default);
+
+    /// <summary>Converts one Markdown file, reading the notations that <paramref name="options"/> turns on.</summary>
+    /// <param name="sourceFile">The file's path relative to the content directory, using <c>/</c> separators.</param>
+    /// <param name="markdown">The file's text.</param>
+    /// <param name="options">The notations to read in addition to Markdown.</param>
+    public static MarkdownDocument Convert(string sourceFile, string markdown, MarkdownOptions options)
     {
         ArgumentException.ThrowIfNullOrEmpty(sourceFile);
         ArgumentNullException.ThrowIfNull(markdown);
+        ArgumentNullException.ThrowIfNull(options);
 
+        var pipeline = Pipelines.GetOrAdd(options, CreatePipeline);
         var (metadata, body) = MarkdownMetadata.Split(sourceFile, markdown);
-        var document = Markdig.Markdown.Parse(body, Pipeline);
+        var document = Markdig.Markdown.Parse(body, pipeline);
         foreach (var link in document.Descendants<LinkInline>())
         {
             if (link.Url is { } url)
@@ -77,7 +92,7 @@ public static class MarkdownTree
                 ? PlainText(inline)
                 : System.IO.Path.GetFileNameWithoutExtension(sourceFile);
 
-        return new MarkdownDocument(sourceFile, SitePathFor(sourceFile), title, document.ToHtml(Pipeline)) { Metadata = metadata };
+        return new MarkdownDocument(sourceFile, SitePathFor(sourceFile), title, document.ToHtml(pipeline)) { Metadata = metadata };
     }
 
     /// <summary>The path a Markdown file is served at.</summary>
@@ -151,10 +166,32 @@ public static class MarkdownTree
     /// </summary>
     private static bool JoinsUnspacedText(LineBreakInline lineBreak)
         => !lineBreak.IsHard
-            && lineBreak.PreviousSibling is LiteralInline { Content: { Length: > 0 } before }
-            && lineBreak.NextSibling is LiteralInline { Content: { Length: > 0 } after }
-            && IsUnspacedScript(before.Text[before.End])
-            && IsUnspacedScript(after.Text[after.Start]);
+            && lineBreak.PreviousSibling switch
+            {
+                LiteralInline { Content: { Length: > 0 } before } => IsUnspacedScript(before.Text[before.End]),
+                RubyInline => true,
+                _ => false,
+            }
+            && lineBreak.NextSibling switch
+            {
+                LiteralInline { Content: { Length: > 0 } after } => IsUnspacedScript(after.Text[after.Start]),
+                RubyInline => true,
+                _ => false,
+            };
+
+    private static MarkdownPipeline CreatePipeline(MarkdownOptions options)
+    {
+        var builder = new MarkdownPipelineBuilder()
+            .UsePipeTables()
+            .UseGenericAttributes()
+            .UseAutoIdentifiers(AutoIdentifierOptions.GitHub);
+        if (options.Ruby || options.DoubleBracketEmphasis)
+        {
+            builder.Extensions.AddIfNotAlready(new BracketNotation(options));
+        }
+
+        return builder.Build();
+    }
 
     private static bool IsUnspacedScript(char character)
         => character is (>= '\u3000' and <= '\u30FF')
@@ -173,6 +210,7 @@ public static class MarkdownTree
         {
             LiteralInline literal => literal.Content.ToString(),
             CodeInline code => code.Content,
+            RubyInline ruby => ruby.BaseText,
             _ => "",
         }));
 }
