@@ -97,6 +97,26 @@ public sealed class EpubWriterTests : IDisposable
     }
 
     [Fact]
+    public async Task FollowsReferencesAsABrowserWould()
+    {
+        await using var site = SampleSite();
+        site.Map("/image/my cover 表.png", _ => new byte[] { 0x89, 0x50, 0x4E, 0x47 });
+        site.Map(
+            "/text/third/",
+            _ => "<html><body><p class = \"note\" hidden><a href=\".\">here</a> <a href=\"../..\">up</a> <a href=\"../second/.\">second</a>"
+                + "<img src=\"/image/my%20cover%20%E8%A1%A8.png\" alt = ''></p></body></html>");
+
+        await site.WriteEpubAsync(EpubFile, Book);
+
+        using var archive = ZipFile.OpenRead(EpubFile);
+        Assert.Contains(
+            "<body><p class=\"note\" hidden=\"\"><a href=\"third.xhtml\">here</a> <a href=\"../index.xhtml\">up</a> <a href=\"second.xhtml\">second</a>"
+            + "<img src=\"../image/my%20cover%20%E8%A1%A8.png\" alt=\"\" /></p></body>",
+            Read(archive, "item/text/third.xhtml"),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task WritesTheSameBytesForTheSameBook()
     {
         await using var first = SampleSite();

@@ -98,22 +98,33 @@ internal static class WellFormedTags
 
             result.Append(html, nameStart, position - nameStart);
             selfClosed = false;
-            if (position < html.Length && html[position] == '=')
+            var afterName = SkipWhiteSpace(html, position);
+            if (afterName < html.Length && html[afterName] == '=')
             {
+                position = SkipWhiteSpace(html, afterName + 1);
                 var valueStart = position;
-                position++;
                 if (position < html.Length && html[position] is '"' or '\'')
                 {
                     var close = html.IndexOf(html[position], position + 1);
                     position = close < 0 ? html.Length : close + 1;
                 }
 
-                result.Append(html, valueStart, position - valueStart);
+                result.Append('=').Append(html, valueStart, position - valueStart);
             }
             else
             {
                 result.Append("=\"\"");
             }
+        }
+
+        return position;
+    }
+
+    private static int SkipWhiteSpace(string html, int position)
+    {
+        while (position < html.Length && char.IsWhiteSpace(html[position]))
+        {
+            position++;
         }
 
         return position;

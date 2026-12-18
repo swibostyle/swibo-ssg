@@ -17,6 +17,9 @@ namespace SwiboStyle.Ssg.Markdown;
 /// </remarks>
 public sealed class MarkdownContent : IComponent
 {
+    private const string ParagraphStart = "<p>";
+    private const string ParagraphEnd = "</p>";
+
     private RenderHandle _handle;
 
     /// <summary>The Markdown text, with any components in it.</summary>
@@ -59,7 +62,7 @@ public sealed class MarkdownContent : IComponent
         var range = scratch.GetFrames();
         var frames = range.Array.AsSpan(0, range.Count);
 
-        var marker = $"swibo-md-{Guid.NewGuid():N}-";
+        var marker = $"swibomd{Guid.NewGuid():N}x";
         var source = new StringBuilder();
         var held = new List<(int Start, int End)>();
         Collect(frames, 0, frames.Length, source, held, marker);
@@ -74,12 +77,16 @@ public sealed class MarkdownContent : IComponent
             if (found < 0)
             {
                 throw new InvalidOperationException(
-                    "A component or a computed value is written where Markdown shows text as it is, such as inside code. Move it out of the code.");
+                    "A component or a computed value is written where Markdown does not keep text as it is, such as the address of a link. Move it out of there.");
             }
 
-            builder.AddMarkupContent(sequence++, html[position..found]);
+            var end = found + token.Length;
+            var alone = frames[held[index].Start].FrameType != RenderTreeFrameType.Text
+                && html.AsSpan(position, found - position).EndsWith(ParagraphStart, StringComparison.Ordinal)
+                && html.AsSpan(end).StartsWith(ParagraphEnd, StringComparison.Ordinal);
+            builder.AddMarkupContent(sequence++, alone ? html[position..(found - ParagraphStart.Length)] : html[position..found]);
             Replay(builder, frames, held[index].Start, held[index].End, ref sequence, options);
-            position = found + token.Length;
+            position = alone ? end + ParagraphEnd.Length : end;
         }
 
         builder.AddMarkupContent(sequence, html[position..]);
@@ -179,7 +186,12 @@ public sealed class MarkdownContent : IComponent
     };
 #pragma warning restore BL0006
 
-    private static string Token(string marker, int index) => $"<!--{marker}{index}-->";
+    /// <summary>
+    /// The text that stands for a component or a value while Markdown reads the rest. It is plain text between two
+    /// private-use characters, so Markdown reads what is around it as usual, wherever in a line it sits.
+    /// A component that is a paragraph of its own is taken out of the paragraph afterwards.
+    /// </summary>
+    private static string Token(string marker, int index) => $"\uE000{marker}{index}\uE001";
 
     /// <summary>
     /// Removes the indentation that every line shares, so that text indented to sit inside a component

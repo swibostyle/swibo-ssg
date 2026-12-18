@@ -58,17 +58,33 @@ public class MarkdownContentTests
     }
 
     [Fact]
-    public async Task RefusesAComponentInsideCode()
+    public async Task ReadsALineThatStartsWithAComputedValue()
+    {
+        var html = await Render(builder =>
+        {
+            builder.AddContent(0, "Four");
+            builder.AddMarkupContent(1, " is **enough**, as in `");
+            builder.AddContent(2, 4);
+            builder.AddMarkupContent(3, "`.\n\n");
+            builder.OpenComponent<Box>(4);
+            builder.CloseComponent();
+            builder.AddMarkupContent(5, " follows.");
+        });
+
+        Assert.Equal("<p>Four is <strong>enough</strong>, as in <code>4</code>.</p>\n<p><aside></aside> follows.</p>\n", html);
+    }
+
+    [Fact]
+    public async Task RefusesAValueWhereMarkdownChangesTheText()
     {
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => Render(builder =>
         {
-            builder.AddMarkupContent(0, "```\n");
-            builder.OpenComponent<Box>(1);
-            builder.CloseComponent();
-            builder.AddMarkupContent(2, "\n```\n");
+            builder.AddMarkupContent(0, "[link](/to/");
+            builder.AddContent(1, "page");
+            builder.AddMarkupContent(2, "/)");
         }));
 
-        Assert.StartsWith("A component or a computed value is written where Markdown shows text as it is", failure.Message, StringComparison.Ordinal);
+        Assert.StartsWith("A component or a computed value is written where Markdown does not keep text as it is", failure.Message, StringComparison.Ordinal);
     }
 
     private static async Task<string> Render(RenderFragment content, MarkdownOptions? options = null)

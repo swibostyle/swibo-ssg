@@ -77,10 +77,12 @@ internal static class EpubPaths
         }
 
         var resolved = "/" + string.Join('/', segments);
-        return reference.EndsWith('/') && segments.Count > 0 ? resolved + "/" : resolved;
+        var namesDirectory = reference.EndsWith('/') || reference is "." or ".."
+            || reference.EndsWith("/.", StringComparison.Ordinal) || reference.EndsWith("/..", StringComparison.Ordinal);
+        return namesDirectory && segments.Count > 0 ? resolved + "/" : resolved;
     }
 
-    /// <summary>The reference that leads from one file of the book to another.</summary>
+    /// <summary>The reference that leads from one file of the book to another, with its segments percent-encoded.</summary>
     public static string Relative(string fromFile, string toFile)
     {
         var from = fromFile.Split('/')[..^1];
@@ -91,6 +93,6 @@ internal static class EpubPaths
             shared++;
         }
 
-        return string.Concat(Enumerable.Repeat("../", from.Length - shared)) + string.Join('/', to[shared..]);
+        return string.Concat(Enumerable.Repeat("../", from.Length - shared)) + string.Join('/', to[shared..].Select(Uri.EscapeDataString));
     }
 }

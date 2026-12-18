@@ -148,7 +148,7 @@ internal static class XhtmlDocument
             return reference;
         }
 
-        var resolved = EpubPaths.Resolve(address, target);
+        var resolved = EpubPaths.Resolve(address, Uri.UnescapeDataString(target));
         if (resolved is null || bookFileFor(EpubPaths.FileForAddress(resolved)) is not { } targetFile)
         {
             throw new InvalidOperationException($"{file}: the reference '{reference}' leads to nothing in the book.");
