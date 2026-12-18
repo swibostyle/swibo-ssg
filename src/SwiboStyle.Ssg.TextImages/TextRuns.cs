@@ -154,6 +154,9 @@ internal static class TextRuns
         {
             after++;
         }
+        else if (IsModifier(next) && In(EmojiData.ModifierBase, first))
+        {
+        }
         else if (afterJoiner
             ? !(In(EmojiData.Emoji, first) || In(EmojiData.ExtendedPictographic, first))
             : !In(EmojiData.EmojiPresentation, first) || next == VariationText)
@@ -161,7 +164,7 @@ internal static class TextRuns
             return false;
         }
 
-        if (Peek(text, after) is >= 0x1F3FB and <= 0x1F3FF)
+        if (IsModifier(Peek(text, after)))
         {
             after += 2;
         }
@@ -183,6 +186,8 @@ internal static class TextRuns
 
     private static int Peek(string text, int index)
         => index < text.Length && Rune.TryGetRuneAt(text, index, out var rune) ? rune.Value : -1;
+
+    private static bool IsModifier(int value) => value is >= 0x1F3FB and <= 0x1F3FF;
 
     private static bool IsRegionalIndicator(int value) => value is >= 0x1F1E6 and <= 0x1F1FF;
 

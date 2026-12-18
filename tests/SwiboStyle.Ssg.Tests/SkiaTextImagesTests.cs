@@ -16,6 +16,7 @@ public sealed class SkiaTextImagesTests
     [InlineData("a😀b", new[] { "😀" })]
     [InlineData("👨\u200D👩\u200D👧🇯🇵", new[] { "👨\u200D👩\u200D👧", "🇯🇵" })]
     [InlineData("👍🏽 1\uFE0F\u20E3 #\u20E3 12", new[] { "👍🏽", "1\uFE0F\u20E3", "#\u20E3" })]
+    [InlineData("☝🏽 ✌🏽 ✍\uFE0F🏽 ©🏽", new[] { "☝🏽", "✌🏽", "✍\uFE0F🏽", "🏽" })]
     [InlineData("☺ ☺\uFE0F ⌚ ⌚\uFE0E ❤\uFE0F\u200D🔥", new[] { "☺\uFE0F", "⌚", "❤\uFE0F\u200D🔥" })]
     [InlineData("🏴\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F!", new[] { "🏴\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F" })]
     [InlineData("あ゛え\u3099ア゜漢゛", new[] { "あ゛", "え\u3099", "ア゜", "漢゛" })]
