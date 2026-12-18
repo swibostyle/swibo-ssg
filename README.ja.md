@@ -67,6 +67,8 @@ await site.GenerateAsync("dist");
 - ルートに変数があるコンポーネント（`@page "/notes/{slug}/"`）は、`IStaticPaths` を実装して、値の一覧を返します。最後の区切りには、残りをすべて受ける変数（`@page "/{*path}"`）を置けます。
 - `Map` は、関数が返した文字列かバイト列を書き出します。関数は、サイトのすべてのルートを、各ページの `[SiteMetadata]` とともに読めます。
 - `MapFiles` は、ディレクトリを写します。
+- `MapMarkdownPages<TLayout>("Pages")` は、ディレクトリの中の Markdown を 1 つずつページにする。描くのは、文書を受け取るレイアウトのコンポーネント。ファイルの先頭にメタデータの欄（`---`）を書ける。`title` がページの題名になり、ほかのキーはレイアウトが `Document.Metadata` から読む。見出しや画像の後ろの `{.名前}` は、その要素のクラスになる。
+- `MapMarkdownPages<TLayout>("Pages", new MarkdownOptions { Ruby = true, DoubleBracketEmphasis = true })` と書くと、小説の投稿サイトのルビの記法（`｜親文字《よみ》`、`漢字《よみ》`）と、`《《文字》》` の強調も読む。どちらも既定では読まない。
 - 同じパスの出力が二つあれば、種類が違っていても、ビルドを止めます。
 
 理由は [docs/design/site-builder.md](docs/design/site-builder.md) にあります。
